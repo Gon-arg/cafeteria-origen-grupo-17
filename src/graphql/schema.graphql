@@ -4,6 +4,14 @@ enum TipoProducto {
   PASTELERIA
 }
 
+enum EstadoPedido {
+  PENDIENTE
+  EN_PREPARACION
+  LISTO
+  ENTREGADO
+  CANCELADO
+}
+
 type Variedad {
   nombre: String!
   descripcion: String!
@@ -26,8 +34,47 @@ input FiltroProductos {
   precioMax: Int
 }
 
+type Mesa {
+  id: ID!
+  numero: Int!
+  pedidos(estado: EstadoPedido): [Pedido!]!
+}
+
+type ItemPedido {
+  producto: Producto!
+  cantidad: Int!
+  subtotal: Int!
+}
+
+type Pedido {
+  id: ID!
+  mesa: Mesa
+  estado: EstadoPedido!
+  items: [ItemPedido!]!
+  total: Int!
+  creadoEn: String!
+}
+
+input ItemPedidoInput {
+  productoId: ID!
+  cantidad: Int!
+}
+
+input NuevoPedidoInput {
+  mesaId: Int
+  items: [ItemPedidoInput!]!
+}
+
 type Query {
   _health: Boolean!
   productos(filtro: FiltroProductos): [Producto!]!
   producto(id: ID!): Producto
+
+  pedido(id: ID!): Pedido
+  pedidos(mesaId: Int, estado: EstadoPedido): [Pedido!]!
+}
+
+type Mutation {
+  crearPedido(input: NuevoPedidoInput!): Pedido!
+  cambiarEstadoPedido(id: ID!, estado: EstadoPedido!): Pedido!
 }

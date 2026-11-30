@@ -75,6 +75,7 @@ services:
       - ./Dockerfile:/app/Dockerfile:ro
       - ./tsconfig.json:/app/tsconfig.json:ro
       - ./uploads:/app/uploads
+      - ./vitest.config.ts:/app/vitest.config.ts:ro
     networks:
       - red_origen
 
