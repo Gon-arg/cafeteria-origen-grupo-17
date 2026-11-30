@@ -10,6 +10,7 @@ import { rutaNoEncontrada, manejadorErrores } from './middleware/errores';
 import { obtenerSesion } from './middleware/sesion';
 import { obtenerTokenCsrf, protegerContraCsrf } from './middleware/csrf';
 import { requiereSesion, requiereRol } from './middleware/auth';
+import { catalogoResolvers } from './graphql/catalogo.resolvers';
 
 import authRoutes from './routes/auth.routes';
 import productosRoutes from './routes/productos.routes';
@@ -31,7 +32,9 @@ const typeDefs = readFileSync(
 const apolloServer = new ApolloServer({
   typeDefs,
   resolvers: {
+    ...catalogoResolvers,
     Query: {
+      ...catalogoResolvers.Query,
       _health: () => true,
     },
   },
