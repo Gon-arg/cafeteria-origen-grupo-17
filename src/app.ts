@@ -1,6 +1,9 @@
 import path from 'path';
+import { readFileSync } from 'node:fs';
 import express from 'express';
 import helmet from 'helmet';
+import { ApolloServer } from '@apollo/server';
+import { expressMiddleware } from '@as-integrations/express4';
 
 import config from './config';
 import { rutaNoEncontrada, manejadorErrores } from './middleware/errores';
@@ -18,16 +21,36 @@ import debugRoutes from './routes/debug.routes';
 
 const app = express();
 
+// --- GRAPHQL ---------------------------------------------------------------
+
+const typeDefs = readFileSync(
+  path.join(__dirname, 'graphql', 'schema.graphql'),
+  'utf8',
+);
+
+const apolloServer = new ApolloServer({
+  typeDefs,
+  resolvers: {
+    Query: {
+      _health: () => true,
+    },
+  },
+});
+
+const graphqlMiddleware = apolloServer.start().then(() =>
+  expressMiddleware(apolloServer, {
+    context: async ({ req, res }) => ({ req, res }),
+  }),
+);
+
 /**
  * Cabeceras de seguridad (helmet) y Content Security Policy.
  *
  * SEGURIDAD:
  *  - script-src 'self': solo se ejecutan scripts servidos por este mismo sitio.
- *    Un <script> o un onerror= inyectado por XSS queda bloqueado por el navegador.
- *  - object-src 'none': sin plugins (Flash, applets).
- *  - frame-ancestors 'none': el sitio no se puede embeber en un iframe (clickjacking).
- *  - base-uri y form-action 'self': evitan redirigir formularios a otro sitio.
- *  - helmet agrega además X-Content-Type-Options: nosniff, Referrer-Policy, etc.
+ *  - object-src 'none': sin plugins.
+ *  - frame-ancestors 'none': evita clickjacking.
+ *  - base-uri y form-action 'self': restringen formularios y URLs base.
  */
 app.use(
   helmet({
@@ -56,9 +79,6 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Archivos subidos por el panel de administración.
-// Solo se aceptan imágenes validadas (ver admin.routes.ts). Aun así se sirven
-// sin listado de carpeta, sin archivos ocultos y con una CSP que no permite
-// ejecutar nada si alguien abre el archivo directamente.
 app.use(
   '/uploads',
   express.static(config.uploadsDir, {
@@ -66,7 +86,10 @@ app.use(
     dotfiles: 'deny',
     setHeaders: (res) => {
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'none'; sandbox");
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'none'; img-src 'self'; style-src 'none'; sandbox",
+      );
     },
   })
 );
@@ -108,7 +131,17 @@ app.get('/api/csrf-token', (req, res) => {
 // Protección de las peticiones que modifican información.
 app.use(protegerContraCsrf);
 
-// Registro de rutas.
+// Endpoint GraphQL.
+app.use('/graphql', async (req, res, next) => {
+  try {
+    const middleware = await graphqlMiddleware;
+    middleware(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Registro de rutas REST existentes.
 app.use('/api/auth', authRoutes);
 app.use('/api/productos', productosRoutes);
 app.use('/api/pedidos', pedidosRoutes);
