@@ -10,7 +10,10 @@ import { rutaNoEncontrada, manejadorErrores } from './middleware/errores';
 import { obtenerSesion } from './middleware/sesion';
 import { obtenerTokenCsrf, protegerContraCsrf } from './middleware/csrf';
 import { requiereSesion, requiereRol } from './middleware/auth';
+
 import { catalogoResolvers } from './graphql/catalogo.resolvers';
+import { pedidosResolvers } from './graphql/pedidos.resolvers';
+import { crearContexto } from './graphql/contexto';
 
 import authRoutes from './routes/auth.routes';
 import productosRoutes from './routes/productos.routes';
@@ -33,16 +36,21 @@ const apolloServer = new ApolloServer({
   typeDefs,
   resolvers: {
     ...catalogoResolvers,
+    ...pedidosResolvers,
     Query: {
       ...catalogoResolvers.Query,
+      ...pedidosResolvers.Query,
       _health: () => true,
+    },
+    Mutation: {
+      ...pedidosResolvers.Mutation,
     },
   },
 });
 
 const graphqlMiddleware = apolloServer.start().then(() =>
   expressMiddleware(apolloServer, {
-    context: async ({ req, res }) => ({ req, res }),
+    context: async ({ req, res }) => crearContexto(req, res),
   }),
 );
 
@@ -72,7 +80,7 @@ app.use(
         frameAncestors: ["'none'"],
       },
     },
-  })
+  }),
 );
 
 /**
@@ -94,7 +102,7 @@ app.use(
         "default-src 'none'; img-src 'self'; style-src 'none'; sandbox",
       );
     },
-  })
+  }),
 );
 
 // Sitio web estático.

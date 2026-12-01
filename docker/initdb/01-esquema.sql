@@ -25,9 +25,22 @@ CREATE TABLE IF NOT EXISTS productos (
     activo           BOOLEAN NOT NULL DEFAULT TRUE
 );
 
+-- Mesas disponibles en la cafetería.
+CREATE TABLE IF NOT EXISTS mesas (
+    id     SERIAL PRIMARY KEY,
+    numero INTEGER NOT NULL UNIQUE
+);
+
+-- Se crean las 10 mesas iniciales sin duplicar registros.
+INSERT INTO mesas (numero)
+SELECT numero
+FROM generate_series(1, 10) AS numero
+ON CONFLICT (numero) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS pedidos (
     id        SERIAL PRIMARY KEY,
     mesa      TEXT,
+    mesa_id   INTEGER REFERENCES mesas(id),
     cliente   TEXT,
     estado    TEXT NOT NULL DEFAULT 'abierto',
     total     NUMERIC(12, 2) NOT NULL DEFAULT 0,
@@ -35,10 +48,10 @@ CREATE TABLE IF NOT EXISTS pedidos (
 );
 
 CREATE TABLE IF NOT EXISTS pedido_items (
-    id             SERIAL PRIMARY KEY,
-    pedido_id      INTEGER NOT NULL REFERENCES pedidos(id) ON DELETE CASCADE,
-    producto_id    INTEGER NOT NULL REFERENCES productos(id),
-    cantidad       INTEGER NOT NULL,
+    id              SERIAL PRIMARY KEY,
+    pedido_id       INTEGER NOT NULL REFERENCES pedidos(id) ON DELETE CASCADE,
+    producto_id     INTEGER NOT NULL REFERENCES productos(id),
+    cantidad        INTEGER NOT NULL,
     precio_unitario NUMERIC(10, 2) NOT NULL DEFAULT 0
 );
 
@@ -51,4 +64,5 @@ CREATE TABLE IF NOT EXISTS comentarios (
 );
 
 CREATE INDEX IF NOT EXISTS idx_pedidos_mesa ON pedidos(mesa);
+CREATE INDEX IF NOT EXISTS idx_pedidos_mesa_id ON pedidos(mesa_id);
 CREATE INDEX IF NOT EXISTS idx_items_pedido ON pedido_items(pedido_id);
