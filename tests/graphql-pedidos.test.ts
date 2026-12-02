@@ -280,7 +280,7 @@ describe('GraphQL - Pedidos', () => {
     expect(respuesta.body.errors[0].extensions.code).toBe('FORBIDDEN');
   });
 
-  it.each(['admin', 'barista', 'mozo'] as const)(
+  it.each(['admin', 'barista'] as const)(
     'permite que %s cambie el estado de un pedido',
     async (rol) => {
       const pedidoId = await crearPedidoDePrueba();
@@ -304,6 +304,26 @@ describe('GraphQL - Pedidos', () => {
       expect(respuesta.body.data.cambiarEstadoPedido.estado).toBe('EN_PREPARACION');
     },
   );
+
+  it('CA-6: rechaza que MOZO cambie el estado de un pedido con FORBIDDEN', async () => {
+    const pedidoId = await crearPedidoDePrueba();
+    const sesion = await crearSesionDePrueba('mozo');
+
+    const respuesta = await graphqlAutenticado(
+      sesion,
+      `
+        mutation {
+          cambiarEstadoPedido(id: "${pedidoId}", estado: EN_PREPARACION) {
+            id
+            estado
+          }
+        }
+      `,
+    );
+
+    expect(respuesta.body.errors).toBeDefined();
+    expect(respuesta.body.errors[0].extensions.code).toBe('FORBIDDEN');
+  });
 
   it('rechaza que CLIENTE cambie el estado de un pedido', async () => {
     const pedidoId = await crearPedidoDePrueba();
