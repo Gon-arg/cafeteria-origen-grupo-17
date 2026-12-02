@@ -14,6 +14,7 @@ import { requiereSesion, requiereRol } from './middleware/auth';
 import { catalogoResolvers } from './graphql/catalogo.resolvers';
 import { pedidosResolvers } from './graphql/pedidos.resolvers';
 import { crearContexto } from './graphql/contexto';
+import { formatearError } from './graphql/seguridad';
 
 import authRoutes from './routes/auth.routes';
 import productosRoutes from './routes/productos.routes';
@@ -46,6 +47,7 @@ const apolloServer = new ApolloServer({
       ...pedidosResolvers.Mutation,
     },
   },
+  formatError: formatearError,
 });
 
 const graphqlMiddleware = apolloServer.start().then(() =>

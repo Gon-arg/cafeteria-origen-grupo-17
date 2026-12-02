@@ -11,6 +11,9 @@ const CODIGOS_ESPERADOS = new Set([
   'UNAUTHENTICATED',
   'FORBIDDEN',
   'TOO_MANY_REQUESTS',
+  'GRAPHQL_PARSE_FAILED',
+  'GRAPHQL_VALIDATION_FAILED',
+  'BAD_REQUEST',
 ]);
 
 export const MENSAJE_ERROR_INTERNO = 'Error interno del servidor.';
