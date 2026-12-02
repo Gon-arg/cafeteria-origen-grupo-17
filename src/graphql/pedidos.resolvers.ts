@@ -9,6 +9,7 @@ import type {
   MesaGraphQL,
   PedidoGraphQL,
 } from './loaders';
+import { exigirRol } from './seguridad';
 
 const ESTADOS_GRAPHQL = {
   abierto: 'PENDIENTE',
@@ -283,7 +284,7 @@ export const pedidosResolvers = {
       args: { id: string; estado: string },
       contexto: GraphQLContext,
     ): Promise<PedidoGraphQL> => {
-      exigirPersonal(contexto);
+      exigirRol(contexto, 'barista', 'admin');
 
       const id = convertirId(args.id);
       const nuevoEstado =
