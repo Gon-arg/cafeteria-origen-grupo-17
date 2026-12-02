@@ -1,6 +1,6 @@
 import { GraphQLError, type ASTVisitor, type ValidationContext } from 'graphql';
 
-export const MAXIMO_ALIAS = 5;
+export const MAXIMO_ALIAS = 10;
 
 export function limitarAlias(maximo: number = MAXIMO_ALIAS) {
   return (context: ValidationContext): ASTVisitor => {

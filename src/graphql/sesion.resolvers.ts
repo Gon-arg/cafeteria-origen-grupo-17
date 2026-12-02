@@ -5,8 +5,24 @@ import { crearSesion, destruirSesion } from '../middleware/sesion';
 import * as usuarios from '../services/usuarios.service';
 import type { Rol, UsuarioSesion } from '../tipos';
 import type { GraphQLContext } from './contexto';
+import { crearLimitadorIntentos } from './limitador-login';
 
 const MENSAJE_LOGIN = 'Usuario o contraseña incorrectos.';
+const MENSAJE_BLOQUEO =
+  'Demasiados intentos fallidos. Probá de nuevo en unos minutos.';
+
+const MAXIMO_FALLOS = 5;
+const VENTANA_MS = 15 * 60 * 1000;
+
+/** Cuenta intentos de login (no peticiones HTTP): cada login con alias suma. */
+export const limitadorLogin = crearLimitadorIntentos({
+  maximo: MAXIMO_FALLOS,
+  ventanaMs: VENTANA_MS,
+});
+
+function claveLogin(ip: string | undefined, usuario: string): string {
+  return `${ip ?? 'desconocida'}|${usuario.trim().toLowerCase()}`;
+}
 
 const ROLES_GRAPHQL = {
   admin: 'ADMIN',
@@ -58,6 +74,15 @@ export const sesionResolvers = {
         });
       }
 
+      const clave = claveLogin(contexto.req.ip, entrada.data.usuario);
+
+      // Se chequea ANTES de autenticar: bloqueado, ni la clave correcta entra.
+      if (limitadorLogin.bloqueado(clave)) {
+        throw new GraphQLError(MENSAJE_BLOQUEO, {
+          extensions: { code: 'TOO_MANY_REQUESTS' },
+        });
+      }
+
       const encontrado = await usuarios.autenticar(
         entrada.data.usuario,
         entrada.data.contrasena,
@@ -65,10 +90,13 @@ export const sesionResolvers = {
 
       // Mismo mensaje si falla el usuario o la contraseña (sin enumeración).
       if (!encontrado) {
+        limitadorLogin.registrarFallo(clave);
         throw new GraphQLError(MENSAJE_LOGIN, {
           extensions: { code: 'UNAUTHENTICATED' },
         });
       }
+
+      limitadorLogin.reiniciar(clave);
 
       const datos: UsuarioSesion = {
         id: encontrado.id,
