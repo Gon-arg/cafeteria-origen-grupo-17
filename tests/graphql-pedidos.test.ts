@@ -83,6 +83,26 @@ async function crearPedidoDePrueba(): Promise<string> {
 describe('GraphQL - Pedidos', () => {
   let productoId: number;
 
+  async function crearPedidoConMesa(): Promise<string> {
+    const creado = await request(app)
+      .post('/graphql')
+      .send({
+        query: `
+          mutation CrearPedido($input: NuevoPedidoInput!) {
+            crearPedido(input: $input) { id }
+          }
+        `,
+        variables: {
+          input: {
+            mesaId: 3,
+            items: [{ productoId: String(productoId), cantidad: 1 }],
+          },
+        },
+      });
+
+    return creado.body.data.crearPedido.id as string;
+  }
+
   beforeAll(async () => {
     await inicializarBase();
 
@@ -163,6 +183,62 @@ describe('GraphQL - Pedidos', () => {
     expect(respuesta.status).toBe(200);
     expect(respuesta.body.errors).toBeUndefined();
     expect(respuesta.body.data.pedido).toBeNull();
+  });
+
+  it('CA-7: un anónimo puede consultar un pedido por id', async () => {
+    const pedidoId = await crearPedidoDePrueba();
+
+    const respuesta = await request(app)
+      .post('/graphql')
+      .send({
+        query: `query { pedido(id: "${pedidoId}") { id estado total } }`,
+      });
+
+    expect(respuesta.status).toBe(200);
+    expect(respuesta.body.errors).toBeUndefined();
+    expect(respuesta.body.data.pedido).toMatchObject({
+      id: pedidoId,
+      estado: 'PENDIENTE',
+    });
+  });
+
+  it('CA-8: un anónimo ve la mesa del pedido sin sesión', async () => {
+    const pedidoId = await crearPedidoConMesa();
+
+    const respuesta = await request(app)
+      .post('/graphql')
+      .send({
+        query: `query { pedido(id: "${pedidoId}") { mesa { numero } } }`,
+      });
+
+    expect(respuesta.body.errors).toBeUndefined();
+    expect(respuesta.body.data.pedido.mesa.numero).toBe(3);
+  });
+
+  it('CA-9 (falla 30): un anónimo no puede listar los pedidos de la mesa', async () => {
+    const pedidoId = await crearPedidoConMesa();
+
+    const respuesta = await request(app)
+      .post('/graphql')
+      .send({
+        query: `query { pedido(id: "${pedidoId}") { mesa { pedidos { id } } } }`,
+      });
+
+    expect(respuesta.body.errors).toBeDefined();
+    expect(respuesta.body.errors[0].extensions.code).toBe('UNAUTHENTICATED');
+  });
+
+  it('CA-10 (falla 30): un CLIENTE no puede listar los pedidos de la mesa', async () => {
+    const pedidoId = await crearPedidoConMesa();
+    const sesion = await crearSesionDePrueba('cliente');
+
+    const respuesta = await graphqlAutenticado(
+      sesion,
+      `query { pedido(id: "${pedidoId}") { mesa { pedidos { id } } } }`,
+    );
+
+    expect(respuesta.body.errors).toBeDefined();
+    expect(respuesta.body.errors[0].extensions.code).toBe('FORBIDDEN');
   });
 
   it('rechaza cantidades superiores a 20', async () => {
