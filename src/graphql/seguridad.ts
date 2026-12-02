@@ -70,3 +70,13 @@ export function formatearError(
     extensions: { code: 'INTERNAL_SERVER_ERROR' },
   };
 }
+
+/** Opciones de seguridad de Apollo (fallas 8, 25, 29 y 31). */
+export function opcionesSeguridadApollo(entorno: string | undefined) {
+  return {
+    introspection: entorno !== 'production',
+    csrfPrevention: true,
+    allowBatchedHttpRequests: false,
+    hideSchemaDetailsFromClientErrors: true,
+  } as const;
+}
