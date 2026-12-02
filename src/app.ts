@@ -14,6 +14,7 @@ import { requiereSesion, requiereRol } from './middleware/auth';
 import { catalogoResolvers } from './graphql/catalogo.resolvers';
 import { pedidosResolvers } from './graphql/pedidos.resolvers';
 import { crearContexto } from './graphql/contexto';
+import { formatearError, opcionesSeguridadApollo } from './graphql/seguridad';
 
 import authRoutes from './routes/auth.routes';
 import productosRoutes from './routes/productos.routes';
@@ -46,6 +47,8 @@ const apolloServer = new ApolloServer({
       ...pedidosResolvers.Mutation,
     },
   },
+  formatError: formatearError,
+  ...opcionesSeguridadApollo(process.env.NODE_ENV),
 });
 
 const graphqlMiddleware = apolloServer.start().then(() =>
@@ -85,7 +88,11 @@ app.use(
 
 /**
  * Configuración de la aplicación.
+ *
+ * El parser de /graphql va primero y limita el body a 100 KB (falla 32).
+ * El resto de la aplicación conserva el límite de 1 MB.
  */
+app.use('/graphql', express.json({ limit: '100kb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 
