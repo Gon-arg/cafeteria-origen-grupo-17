@@ -16,6 +16,8 @@ const LOGIN = `
 const YO = `query Yo { yo { usuario rol } }`;
 const LOGOUT = `mutation Logout { logout }`;
 
+type Agente = ReturnType<typeof request.agent>;
+
 beforeAll(async () => {
   await inicializarBase();
   const hash = await bcrypt.hash(CLAVE, 10);
@@ -35,6 +37,18 @@ async function iniciarSesion() {
     .set('Content-Type', 'application/json')
     .send({ query: LOGIN, variables: { usuario: USUARIO, contrasena: CLAVE } });
   return { agente, respuesta };
+}
+
+/** Con sesión activa, todo POST a /graphql necesita el token anti-CSRF. */
+async function consultarConSesion(agente: Agente, query: string) {
+  const csrf = await agente.get('/api/csrf-token');
+  const token = csrf.body.token as string;
+
+  return agente
+    .post('/graphql')
+    .set('Content-Type', 'application/json')
+    .set('X-CSRF-Token', token)
+    .send({ query, _csrf: token });
 }
 
 describe('Funcionalidad 8: sesión', () => {
@@ -57,7 +71,7 @@ describe('Funcionalidad 8: sesión', () => {
       rol: 'CLIENTE',
     });
 
-    const cookies = (respuesta.headers['set-cookie'] ?? []) as string[];
+    const cookies = (respuesta.headers['set-cookie'] ?? []) as unknown as string[];
     const sid = cookies.find((c) => c.startsWith('sid='));
     expect(sid).toBeDefined();
     expect(sid).toContain('HttpOnly');
@@ -66,10 +80,7 @@ describe('Funcionalidad 8: sesión', () => {
   it('CA-3: yo con sesión devuelve el usuario actual', async () => {
     const { agente } = await iniciarSesion();
 
-    const r = await agente
-      .post('/graphql')
-      .set('Content-Type', 'application/json')
-      .send({ query: YO });
+    const r = await consultarConSesion(agente, YO);
 
     expect(r.body.errors).toBeUndefined();
     expect(r.body.data.yo).toEqual({ usuario: USUARIO, rol: 'CLIENTE' });
@@ -104,14 +115,7 @@ describe('Funcionalidad 8: sesión', () => {
   it('CA-6: logout invalida la sesión en el servidor', async () => {
     const { agente } = await iniciarSesion();
 
-    const csrf = await agente.get('/api/csrf-token');
-    const token = csrf.body.token as string;
-
-    const salida = await agente
-      .post('/graphql')
-      .set('Content-Type', 'application/json')
-      .set('X-CSRF-Token', token)
-      .send({ query: LOGOUT, _csrf: token });
+    const salida = await consultarConSesion(agente, LOGOUT);
 
     expect(salida.body.errors).toBeUndefined();
     expect(salida.body.data.logout).toBe(true);
