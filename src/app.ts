@@ -13,6 +13,7 @@ import { requiereSesion, requiereRol } from './middleware/auth';
 
 import { catalogoResolvers } from './graphql/catalogo.resolvers';
 import { pedidosResolvers } from './graphql/pedidos.resolvers';
+import { sesionResolvers } from './graphql/sesion.resolvers';
 import { crearContexto } from './graphql/contexto';
 import { formatearError, opcionesSeguridadApollo } from './graphql/seguridad';
 
@@ -41,10 +42,12 @@ const apolloServer = new ApolloServer({
     Query: {
       ...catalogoResolvers.Query,
       ...pedidosResolvers.Query,
+      ...sesionResolvers.Query,
       _health: () => true,
     },
     Mutation: {
       ...pedidosResolvers.Mutation,
+      ...sesionResolvers.Mutation,
     },
   },
   formatError: formatearError,
