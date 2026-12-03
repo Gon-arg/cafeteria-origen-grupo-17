@@ -12,9 +12,22 @@ enum EstadoPedido {
   CANCELADO
 }
 
+enum Rol {
+  ADMIN
+  BARISTA
+  MOZO
+  CLIENTE
+}
+
 type Variedad {
   nombre: String!
   descripcion: String!
+}
+
+type Usuario {
+  id: ID!
+  usuario: String!
+  rol: Rol!
 }
 
 type Producto {
@@ -72,9 +85,14 @@ type Query {
 
   pedido(id: ID!): Pedido
   pedidos(mesaId: Int, estado: EstadoPedido): [Pedido!]!
+
+  yo: Usuario
 }
 
 type Mutation {
   crearPedido(input: NuevoPedidoInput!): Pedido!
   cambiarEstadoPedido(id: ID!, estado: EstadoPedido!): Pedido!
+
+  login(usuario: String!, contrasena: String!): Usuario!
+  logout: Boolean!
 }

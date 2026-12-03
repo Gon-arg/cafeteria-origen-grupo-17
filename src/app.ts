@@ -13,8 +13,10 @@ import { requiereSesion, requiereRol } from './middleware/auth';
 
 import { catalogoResolvers } from './graphql/catalogo.resolvers';
 import { pedidosResolvers } from './graphql/pedidos.resolvers';
+import { sesionResolvers } from './graphql/sesion.resolvers';
 import { crearContexto } from './graphql/contexto';
 import { formatearError, opcionesSeguridadApollo } from './graphql/seguridad';
+import { MAXIMO_ALIAS, limitarAlias } from './graphql/limitador-alias';
 
 import authRoutes from './routes/auth.routes';
 import productosRoutes from './routes/productos.routes';
@@ -41,14 +43,17 @@ const apolloServer = new ApolloServer({
     Query: {
       ...catalogoResolvers.Query,
       ...pedidosResolvers.Query,
+      ...sesionResolvers.Query,
       _health: () => true,
     },
     Mutation: {
       ...pedidosResolvers.Mutation,
+      ...sesionResolvers.Mutation,
     },
   },
   formatError: formatearError,
   ...opcionesSeguridadApollo(process.env.NODE_ENV),
+  validationRules: [limitarAlias(MAXIMO_ALIAS)],
 });
 
 const graphqlMiddleware = apolloServer.start().then(() =>
