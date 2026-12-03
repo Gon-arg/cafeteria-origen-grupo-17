@@ -88,13 +88,11 @@ function convertirEstado(estado: string): string {
 
 export const pedidosResolvers = {
   Query: {
+    // Público: conocer el id alcanza para seguir un pedido (funcionalidad 5).
     pedido: async (
       _parent: unknown,
       args: { id: string },
-      contexto: GraphQLContext,
     ): Promise<PedidoGraphQL | null> => {
-      exigirPersonal(contexto);
-
       const id = convertirId(args.id);
 
       if (id === null) {
