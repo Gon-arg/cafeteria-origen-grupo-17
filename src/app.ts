@@ -11,6 +11,7 @@ import { obtenerSesion } from './middleware/sesion';
 import { obtenerTokenCsrf, protegerContraCsrf } from './middleware/csrf';
 import { requiereSesion, requiereRol } from './middleware/auth';
 
+import { adminResolvers } from './graphql/admin.resolvers';
 import { catalogoResolvers } from './graphql/catalogo.resolvers';
 import { pedidosResolvers } from './graphql/pedidos.resolvers';
 import { sesionResolvers } from './graphql/sesion.resolvers';
@@ -44,6 +45,7 @@ const apolloServer = new ApolloServer({
       ...catalogoResolvers.Query,
       ...pedidosResolvers.Query,
       ...sesionResolvers.Query,
+      ...adminResolvers.Query,
       _health: () => true,
     },
     Mutation: {
