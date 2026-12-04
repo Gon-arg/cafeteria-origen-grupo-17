@@ -1,6 +1,7 @@
 import { GraphQLError } from 'graphql';
 import { z } from 'zod';
 
+import * as reportes from '../services/reportes.service';
 import * as usuarios from '../services/usuarios.service';
 import type { Rol } from '../tipos';
 import type { GraphQLContext } from './contexto';
@@ -26,10 +27,34 @@ export interface UsuarioAdminGraphQL {
   rol: (typeof ROLES_GRAPHQL)[Rol];
 }
 
+export interface ReporteOrigenGraphQL {
+  origen: string;
+  unidades: number;
+  facturado: number;
+}
+
 const esquemaCambiarRol = z.object({
   usuarioId: z.string().regex(/^[1-9]\d{0,8}$/),
   rol: z.enum(['ADMIN', 'BARISTA', 'MOZO', 'CLIENTE']),
 });
+
+const FORMATO_FECHA = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Fecha real del calendario con formato AAAA-MM-DD. */
+function esFechaValida(valor: string): boolean {
+  if (!FORMATO_FECHA.test(valor)) return false;
+  const fecha = new Date(`${valor}T00:00:00Z`);
+  return (
+    !Number.isNaN(fecha.getTime()) &&
+    fecha.toISOString().slice(0, 10) === valor
+  );
+}
+
+const fechaOpcional = z.string().refine(esFechaValida).nullish();
+
+const esquemaReporte = z
+  .object({ desde: fechaOpcional, hasta: fechaOpcional })
+  .refine((v) => !v.desde || !v.hasta || v.desde <= v.hasta);
 
 export const adminResolvers = {
   Query: {
@@ -47,6 +72,33 @@ export const adminResolvers = {
         id: String(u.id),
         usuario: u.username,
         rol: ROLES_GRAPHQL[u.rol],
+      }));
+    },
+
+    reportePorOrigen: async (
+      _parent: unknown,
+      args: { desde?: string | null; hasta?: string | null },
+      contexto: GraphQLContext,
+    ): Promise<ReporteOrigenGraphQL[]> => {
+      exigirRol(contexto, 'admin');
+
+      const entrada = esquemaReporte.safeParse(args);
+      if (!entrada.success) {
+        throw new GraphQLError(
+          'Las fechas deben tener formato AAAA-MM-DD y "desde" no puede ser posterior a "hasta".',
+          { extensions: { code: 'BAD_USER_INPUT' } },
+        );
+      }
+
+      const filas = await reportes.ventasPorOrigen(
+        entrada.data.desde ?? null,
+        entrada.data.hasta ?? null,
+      );
+
+      return filas.map((fila) => ({
+        origen: fila.origen,
+        unidades: Number(fila.unidades),
+        facturado: Math.round(Number(fila.facturado)),
       }));
     },
   },
@@ -74,7 +126,7 @@ export const adminResolvers = {
         });
       }
 
-        const actualizado = await usuarios.cambiarRol(
+      const actualizado = await usuarios.cambiarRol(
         objetivoId,
         ROLES_DB[entrada.data.rol],
       );
