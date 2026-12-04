@@ -49,9 +49,10 @@ const apolloServer = new ApolloServer({
       ...adminResolvers.Query,
       _health: () => true,
     },
-    Mutation: {
+        Mutation: {
       ...pedidosResolvers.Mutation,
       ...sesionResolvers.Mutation,
+      ...adminResolvers.Mutation,
     },
   },
   formatError: formatearError,

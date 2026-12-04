@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import * as db from '../db';
-import type { Usuario } from '../tipos';
+import type { Rol, Usuario } from '../tipos';
 
 /**
  * Servicio de usuarios.
@@ -65,6 +65,21 @@ export async function cambiarPassword(id: number, nuevaPassword: string): Promis
   const { rows } = await db.query<Usuario>(
     'UPDATE usuarios SET password = $1 WHERE id = $2 RETURNING *',
     [hash, id]
+  );
+  return rows[0] || null;
+}
+
+/** Usuario sin datos sensibles (nunca incluye la contraseña). */
+export type UsuarioPublico = Pick<Usuario, 'id' | 'username' | 'rol'>;
+
+/**
+ * Cambia solo el rol de un usuario.
+ * Consulta parametrizada, sin columnas dinámicas, y sin devolver el hash.
+ */
+export async function cambiarRol(id: number, rol: Rol): Promise<UsuarioPublico | null> {
+  const { rows } = await db.query<UsuarioPublico>(
+    'UPDATE usuarios SET rol = $1 WHERE id = $2 RETURNING id, username, rol',
+    [rol, id],
   );
   return rows[0] || null;
 }

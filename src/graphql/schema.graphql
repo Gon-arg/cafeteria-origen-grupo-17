@@ -30,6 +30,12 @@ type Usuario {
   rol: Rol!
 }
 
+type ReporteOrigen {
+  origen: String!
+  unidades: Int!
+  facturado: Int!
+}
+
 type Producto {
   id: ID!
   tipo: TipoProducto!
@@ -79,7 +85,6 @@ input NuevoPedidoInput {
 }
 
 type Query {
-  usuarios: [Usuario!]!
   _health: Boolean!
   productos(filtro: FiltroProductos): [Producto!]!
   producto(id: ID!): Producto
@@ -88,6 +93,8 @@ type Query {
   pedidos(mesaId: Int, estado: EstadoPedido): [Pedido!]!
 
   yo: Usuario
+  usuarios: [Usuario!]!
+  reportePorOrigen(desde: String, hasta: String): [ReporteOrigen!]!
 }
 
 type Mutation {
@@ -96,4 +103,5 @@ type Mutation {
 
   login(usuario: String!, contrasena: String!): Usuario!
   logout: Boolean!
+  cambiarRol(usuarioId: ID!, rol: Rol!): Usuario!
 }
