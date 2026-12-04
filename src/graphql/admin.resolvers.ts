@@ -1,6 +1,7 @@
 import { GraphQLError } from 'graphql';
 import { z } from 'zod';
 
+import * as conexion from '../services/conexion.service';
 import * as reportes from '../services/reportes.service';
 import * as usuarios from '../services/usuarios.service';
 import type { Rol } from '../tipos';
@@ -37,6 +38,8 @@ const esquemaCambiarRol = z.object({
   usuarioId: z.string().regex(/^[1-9]\d{0,8}$/),
   rol: z.enum(['ADMIN', 'BARISTA', 'MOZO', 'CLIENTE']),
 });
+
+const esquemaHost = z.string().regex(conexion.HOST_VALIDO);
 
 const FORMATO_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -142,6 +145,29 @@ export const adminResolvers = {
         usuario: actualizado.username,
         rol: ROLES_GRAPHQL[actualizado.rol],
       };
+    },
+
+    probarConexion: async (
+      _parent: unknown,
+      args: { host: string },
+      contexto: GraphQLContext,
+    ): Promise<boolean> => {
+      exigirRol(contexto, 'admin');
+
+      const entrada = esquemaHost.safeParse(args.host);
+      if (!entrada.success) {
+        throw new GraphQLError('Host inválido.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+
+      if (!conexion.esHostPermitido(entrada.data)) {
+        throw new GraphQLError('Host no permitido.', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        });
+      }
+
+      return conexion.hacerPing(entrada.data);
     },
   },
 };
