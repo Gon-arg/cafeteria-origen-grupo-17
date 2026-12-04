@@ -30,6 +30,12 @@ type Usuario {
   rol: Rol!
 }
 
+type ReporteOrigen {
+  origen: String!
+  unidades: Int!
+  facturado: Int!
+}
+
 type Producto {
   id: ID!
   tipo: TipoProducto!
@@ -88,6 +94,7 @@ type Query {
 
   yo: Usuario
   usuarios: [Usuario!]!
+  reportePorOrigen(desde: String, hasta: String): [ReporteOrigen!]!
 }
 
 type Mutation {
