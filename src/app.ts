@@ -18,6 +18,10 @@ import { sesionResolvers } from './graphql/sesion.resolvers';
 import { crearContexto } from './graphql/contexto';
 import { formatearError, opcionesSeguridadApollo } from './graphql/seguridad';
 import { MAXIMO_ALIAS, limitarAlias } from './graphql/limitador-alias';
+import {
+  MAXIMA_PROFUNDIDAD,
+  limitarProfundidad,
+} from './graphql/limitador-profundidad';
 
 import authRoutes from './routes/auth.routes';
 import productosRoutes from './routes/productos.routes';
@@ -26,7 +30,6 @@ import reportesRoutes from './routes/reportes.routes';
 import comentariosRoutes from './routes/comentarios.routes';
 import adminRoutes from './routes/admin.routes';
 import debugRoutes from './routes/debug.routes';
-import { MAXIMA_PROFUNDIDAD, limitarProfundidad } from './graphql/limitador-profundidad';
 
 const app = express();
 
@@ -47,9 +50,8 @@ const apolloServer = new ApolloServer({
       ...pedidosResolvers.Query,
       ...sesionResolvers.Query,
       ...adminResolvers.Query,
-      _health: () => true,
     },
-        Mutation: {
+    Mutation: {
       ...pedidosResolvers.Mutation,
       ...sesionResolvers.Mutation,
       ...adminResolvers.Mutation,
@@ -57,7 +59,7 @@ const apolloServer = new ApolloServer({
   },
   formatError: formatearError,
   ...opcionesSeguridadApollo(process.env.NODE_ENV),
-    validationRules: [
+  validationRules: [
     limitarAlias(MAXIMO_ALIAS),
     limitarProfundidad(MAXIMA_PROFUNDIDAD),
   ],
