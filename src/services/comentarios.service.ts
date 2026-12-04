@@ -2,6 +2,10 @@ import * as db from '../db';
 import type { Comentario } from '../tipos';
 import { validarEntero, validarTexto } from '../validacion';
 
+/** Límites de las reseñas (funcionalidad 7 del TP final). */
+export const TEXTO_MAXIMO = 500;
+export const AUTOR_MAXIMO = 40;
+
 /** Datos de una reseña nueva, tal como llegan en el cuerpo de la petición. */
 export interface NuevoComentario {
   autor: string;
@@ -39,8 +43,8 @@ export async function listar(): Promise<Comentario[]> {
 
 /** Crea un comentario. */
 export async function crear(datos: NuevoComentario): Promise<Comentario> {
-  const autor = validarTexto(datos.autor, 'El autor', 2, 40);
-  const texto = validarTexto(datos.texto, 'El texto de la reseña', 3, 280);
+  const autor = validarTexto(datos.autor, 'El autor', 1, AUTOR_MAXIMO);
+  const texto = validarTexto(datos.texto, 'El texto de la reseña', 1, TEXTO_MAXIMO);
   const calificacion = validarEntero(datos.calificacion, 'La calificación', 1, 5);
 
   const { rows } = await db.query<Comentario>(

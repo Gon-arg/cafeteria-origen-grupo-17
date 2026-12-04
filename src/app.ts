@@ -18,6 +18,7 @@ import { sesionResolvers } from './graphql/sesion.resolvers';
 import { crearContexto } from './graphql/contexto';
 import { formatearError, opcionesSeguridadApollo } from './graphql/seguridad';
 import { MAXIMO_ALIAS, limitarAlias } from './graphql/limitador-alias';
+import { resenasResolvers } from './graphql/resenas.resolvers';
 import {
   MAXIMA_PROFUNDIDAD,
   limitarProfundidad,
@@ -49,11 +50,13 @@ const apolloServer = new ApolloServer({
       ...catalogoResolvers.Query,
       ...pedidosResolvers.Query,
       ...sesionResolvers.Query,
+      ...resenasResolvers.Query,      
       ...adminResolvers.Query,
     },
     Mutation: {
       ...pedidosResolvers.Mutation,
       ...sesionResolvers.Mutation,
+      ...resenasResolvers.Mutation,     
       ...adminResolvers.Mutation,
     },
   },
