@@ -51,7 +51,6 @@ const apolloServer = new ApolloServer({
       ...pedidosResolvers.Query,
       ...sesionResolvers.Query,
       ...resenasResolvers.Query,      
-      _health: () => true,
       ...adminResolvers.Query,
     },
     Mutation: {
