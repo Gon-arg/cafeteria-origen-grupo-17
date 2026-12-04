@@ -56,16 +56,24 @@ export type MesaPedidosArgs = {
 export type Mutation = {
   __typename?: 'Mutation';
   cambiarEstadoPedido: Pedido;
+  cambiarRol: Usuario;
   crearPedido: Pedido;
   crearResena: Resena;
   login: Usuario;
   logout: Scalars['Boolean']['output'];
+  probarConexion: Scalars['Boolean']['output'];
 };
 
 
 export type MutationCambiarEstadoPedidoArgs = {
   estado: EstadoPedido;
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationCambiarRolArgs = {
+  rol: Rol;
+  usuarioId: Scalars['ID']['input'];
 };
 
 
@@ -83,6 +91,11 @@ export type MutationCrearResenaArgs = {
 export type MutationLoginArgs = {
   contrasena: Scalars['String']['input'];
   usuario: Scalars['String']['input'];
+};
+
+
+export type MutationProbarConexionArgs = {
+  host: Scalars['String']['input'];
 };
 
 export type NuevoPedidoInput = {
@@ -113,12 +126,13 @@ export type Producto = {
 
 export type Query = {
   __typename?: 'Query';
-  _health: Scalars['Boolean']['output'];
   pedido?: Maybe<Pedido>;
   pedidos: Array<Pedido>;
   producto?: Maybe<Producto>;
   productos: Array<Producto>;
+  reportePorOrigen: Array<ReporteOrigen>;
   resenas: Array<Resena>;
+  usuarios: Array<Usuario>;
   yo?: Maybe<Usuario>;
 };
 
@@ -141,6 +155,19 @@ export type QueryProductoArgs = {
 
 export type QueryProductosArgs = {
   filtro?: InputMaybe<FiltroProductos>;
+};
+
+
+export type QueryReportePorOrigenArgs = {
+  desde?: InputMaybe<Scalars['String']['input']>;
+  hasta?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type ReporteOrigen = {
+  __typename?: 'ReporteOrigen';
+  facturado: Scalars['Int']['output'];
+  origen: Scalars['String']['output'];
+  unidades: Scalars['Int']['output'];
 };
 
 export type Resena = {
@@ -264,6 +291,7 @@ export type ResolversTypes = {
   Pedido: ResolverTypeWrapper<PedidoGraphQL>;
   Producto: ResolverTypeWrapper<ProductoConPrecio>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
+  ReporteOrigen: ResolverTypeWrapper<ReporteOrigen>;
   Resena: ResolverTypeWrapper<Comentario>;
   Rol: Rol;
   String: ResolverTypeWrapper<Scalars['String']['output']>;
@@ -286,6 +314,7 @@ export type ResolversParentTypes = {
   Pedido: PedidoGraphQL;
   Producto: ProductoConPrecio;
   Query: Record<PropertyKey, never>;
+  ReporteOrigen: ReporteOrigen;
   Resena: Comentario;
   String: Scalars['String']['output'];
   Usuario: Usuario;
@@ -306,10 +335,12 @@ export type MesaResolvers<ContextType = GraphQLContext, ParentType extends Resol
 
 export type MutationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = {
   cambiarEstadoPedido?: Resolver<ResolversTypes['Pedido'], ParentType, ContextType, RequireFields<MutationCambiarEstadoPedidoArgs, 'estado' | 'id'>>;
+  cambiarRol?: Resolver<ResolversTypes['Usuario'], ParentType, ContextType, RequireFields<MutationCambiarRolArgs, 'rol' | 'usuarioId'>>;
   crearPedido?: Resolver<ResolversTypes['Pedido'], ParentType, ContextType, RequireFields<MutationCrearPedidoArgs, 'input'>>;
   crearResena?: Resolver<ResolversTypes['Resena'], ParentType, ContextType, RequireFields<MutationCrearResenaArgs, 'puntaje' | 'texto'>>;
   login?: Resolver<ResolversTypes['Usuario'], ParentType, ContextType, RequireFields<MutationLoginArgs, 'contrasena' | 'usuario'>>;
   logout?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  probarConexion?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationProbarConexionArgs, 'host'>>;
 };
 
 export type PedidoResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Pedido'] = ResolversParentTypes['Pedido']> = {
@@ -332,13 +363,20 @@ export type ProductoResolvers<ContextType = GraphQLContext, ParentType extends R
 };
 
 export type QueryResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
-  _health?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   pedido?: Resolver<Maybe<ResolversTypes['Pedido']>, ParentType, ContextType, RequireFields<QueryPedidoArgs, 'id'>>;
   pedidos?: Resolver<Array<ResolversTypes['Pedido']>, ParentType, ContextType, Partial<QueryPedidosArgs>>;
   producto?: Resolver<Maybe<ResolversTypes['Producto']>, ParentType, ContextType, RequireFields<QueryProductoArgs, 'id'>>;
   productos?: Resolver<Array<ResolversTypes['Producto']>, ParentType, ContextType, Partial<QueryProductosArgs>>;
+  reportePorOrigen?: Resolver<Array<ResolversTypes['ReporteOrigen']>, ParentType, ContextType, Partial<QueryReportePorOrigenArgs>>;
   resenas?: Resolver<Array<ResolversTypes['Resena']>, ParentType, ContextType>;
+  usuarios?: Resolver<Array<ResolversTypes['Usuario']>, ParentType, ContextType>;
   yo?: Resolver<Maybe<ResolversTypes['Usuario']>, ParentType, ContextType>;
+};
+
+export type ReporteOrigenResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ReporteOrigen'] = ResolversParentTypes['ReporteOrigen']> = {
+  facturado?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  origen?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  unidades?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 };
 
 export type ResenaResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Resena'] = ResolversParentTypes['Resena']> = {
@@ -367,6 +405,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   Pedido?: PedidoResolvers<ContextType>;
   Producto?: ProductoResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
+  ReporteOrigen?: ReporteOrigenResolvers<ContextType>;
   Resena?: ResenaResolvers<ContextType>;
   Usuario?: UsuarioResolvers<ContextType>;
   Variedad?: VariedadResolvers<ContextType>;

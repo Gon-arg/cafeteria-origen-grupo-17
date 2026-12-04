@@ -11,6 +11,7 @@ import { obtenerSesion } from './middleware/sesion';
 import { obtenerTokenCsrf, protegerContraCsrf } from './middleware/csrf';
 import { requiereSesion, requiereRol } from './middleware/auth';
 
+import { adminResolvers } from './graphql/admin.resolvers';
 import { catalogoResolvers } from './graphql/catalogo.resolvers';
 import { pedidosResolvers } from './graphql/pedidos.resolvers';
 import { sesionResolvers } from './graphql/sesion.resolvers';
@@ -18,6 +19,10 @@ import { crearContexto } from './graphql/contexto';
 import { formatearError, opcionesSeguridadApollo } from './graphql/seguridad';
 import { MAXIMO_ALIAS, limitarAlias } from './graphql/limitador-alias';
 import { resenasResolvers } from './graphql/resenas.resolvers';
+import {
+  MAXIMA_PROFUNDIDAD,
+  limitarProfundidad,
+} from './graphql/limitador-profundidad';
 
 import authRoutes from './routes/auth.routes';
 import productosRoutes from './routes/productos.routes';
@@ -47,16 +52,21 @@ const apolloServer = new ApolloServer({
       ...sesionResolvers.Query,
       ...resenasResolvers.Query,      
       _health: () => true,
+      ...adminResolvers.Query,
     },
     Mutation: {
       ...pedidosResolvers.Mutation,
       ...sesionResolvers.Mutation,
       ...resenasResolvers.Mutation,     
+      ...adminResolvers.Mutation,
     },
   },
   formatError: formatearError,
   ...opcionesSeguridadApollo(process.env.NODE_ENV),
-  validationRules: [limitarAlias(MAXIMO_ALIAS)],
+  validationRules: [
+    limitarAlias(MAXIMO_ALIAS),
+    limitarProfundidad(MAXIMA_PROFUNDIDAD),
+  ],
 });
 
 const graphqlMiddleware = apolloServer.start().then(() =>
