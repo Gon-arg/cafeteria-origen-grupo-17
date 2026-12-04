@@ -78,6 +78,14 @@ input NuevoPedidoInput {
   items: [ItemPedidoInput!]!
 }
 
+type Resena {
+  id: ID!
+  autor: String!
+  texto: String!
+  puntaje: Int!
+  creadaEn: String!
+}
+
 type Query {
   _health: Boolean!
   productos(filtro: FiltroProductos): [Producto!]!
@@ -87,6 +95,7 @@ type Query {
   pedidos(mesaId: Int, estado: EstadoPedido): [Pedido!]!
 
   yo: Usuario
+  resenas: [Resena!]!
 }
 
 type Mutation {
@@ -95,4 +104,5 @@ type Mutation {
 
   login(usuario: String!, contrasena: String!): Usuario!
   logout: Boolean!
+  crearResena(texto: String!, puntaje: Int!): Resena!
 }
