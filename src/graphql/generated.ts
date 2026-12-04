@@ -144,6 +144,7 @@ export type QueryPedidoArgs = {
 
 export type QueryPedidosArgs = {
   estado?: InputMaybe<EstadoPedido>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
   mesaId?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -155,6 +156,7 @@ export type QueryProductoArgs = {
 
 export type QueryProductosArgs = {
   filtro?: InputMaybe<FiltroProductos>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
