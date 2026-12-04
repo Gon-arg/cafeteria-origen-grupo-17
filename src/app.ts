@@ -54,7 +54,10 @@ const apolloServer = new ApolloServer({
   },
   formatError: formatearError,
   ...opcionesSeguridadApollo(process.env.NODE_ENV),
-  validationRules: [limitarAlias(MAXIMO_ALIAS)],
+    validationRules: [
+    limitarAlias(MAXIMO_ALIAS),
+    limitarProfundidad(MAXIMA_PROFUNDIDAD),
+  ],
 });
 
 const graphqlMiddleware = apolloServer.start().then(() =>
