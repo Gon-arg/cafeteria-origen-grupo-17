@@ -8,8 +8,12 @@ import * as db from '../src/db';
 type Rol = 'admin' | 'barista' | 'mozo' | 'cliente';
 const CLAVE = 'Clave_Admin_2026!';
 
-async function sesion(rol: Rol) {
-  const username = `graphql_adm_${rol}`;
+const LOGIN = `
+  mutation Login($usuario: String!, $contrasena: String!) {
+    login(usuario: $usuario, contrasena: $contrasena) { usuario }
+  }`;
+
+async function crearUsuario(username: string, rol: Rol): Promise<void> {
   const hash = await bcrypt.hash(CLAVE, 10);
   await db.query(
     `INSERT INTO usuarios (username, password, rol, nombre)
@@ -18,9 +22,23 @@ async function sesion(rol: Rol) {
      DO UPDATE SET password = EXCLUDED.password, rol = EXCLUDED.rol`,
     [username, hash, rol],
   );
+}
+
+/** Inicia sesión por GraphQL: el límite REST contaba cada login exitoso. */
+async function sesion(rol: Rol) {
+  const username = `graphql_adm_${rol}`;
+  await crearUsuario(username, rol);
+
   const agente = request.agent(app);
-  const login = await agente.post('/api/auth/login').send({ username, password: CLAVE });
-  if (login.status !== 200) throw new Error(`login ${rol} falló`);
+  const login = await agente
+    .post('/graphql')
+    .set('Content-Type', 'application/json')
+    .send({ query: LOGIN, variables: { usuario: username, contrasena: CLAVE } });
+
+  if (login.body.errors || !login.body.data?.login) {
+    throw new Error(`login ${rol} falló: ${JSON.stringify(login.body)}`);
+  }
+
   const csrf = await agente.get('/api/csrf-token');
   return { agente, token: csrf.body.token as string };
 }
@@ -50,6 +68,14 @@ async function rolDe(username: string): Promise<string | undefined> {
     [username],
   );
   return r.rows[0]?.rol;
+}
+
+/** Usuario descartable: sobre él se prueban los cambios de rol. */
+const OBJETIVO = 'graphql_adm_objetivo';
+
+async function crearObjetivo(): Promise<string> {
+  await crearUsuario(OBJETIVO, 'cliente');
+  return idDe(OBJETIVO);
 }
 
 const USUARIOS = `query Usuarios { usuarios { id usuario rol } }`;
@@ -106,29 +132,28 @@ describe('Funcionalidad 9: cambiarRol', () => {
   it.each(['barista', 'mozo', 'cliente'] as const)(
     'CA-6: %s recibe FORBIDDEN',
     async (rol) => {
-      await sesion('cliente');
-      const objetivo = await idDe('graphql_adm_cliente');
+      const objetivo = await crearObjetivo();
       const r = await gql(await sesion(rol), CAMBIAR_ROL, {
         usuarioId: objetivo,
         rol: 'MOZO',
       });
       expect(r.body.errors[0].extensions.code).toBe('FORBIDDEN');
+      expect(await rolDe(OBJETIVO)).toBe('cliente');
     },
   );
 
   it('CA-7: admin cambia el rol de otro usuario', async () => {
-    await sesion('cliente');
-    const objetivo = await idDe('graphql_adm_cliente');
+    const objetivo = await crearObjetivo();
     const r = await gql(await sesion('admin'), CAMBIAR_ROL, {
       usuarioId: objetivo,
       rol: 'MOZO',
     });
     expect(r.body.errors).toBeUndefined();
     expect(r.body.data.cambiarRol).toMatchObject({
-      usuario: 'graphql_adm_cliente',
+      usuario: OBJETIVO,
       rol: 'MOZO',
     });
-    expect(await rolDe('graphql_adm_cliente')).toBe('mozo');
+    expect(await rolDe(OBJETIVO)).toBe('mozo');
   });
 
   it('CA-8: admin no puede cambiarse su propio rol (FORBIDDEN)', async () => {
