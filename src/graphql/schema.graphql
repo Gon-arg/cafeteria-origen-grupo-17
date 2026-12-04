@@ -79,6 +79,7 @@ input NuevoPedidoInput {
 }
 
 type Query {
+  usuarios: [Usuario!]!
   _health: Boolean!
   productos(filtro: FiltroProductos): [Producto!]!
   producto(id: ID!): Producto
