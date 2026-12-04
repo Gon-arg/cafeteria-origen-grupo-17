@@ -24,6 +24,8 @@ import {
   limitarProfundidad,
 } from './graphql/limitador-profundidad';
 
+import { pluginCosto } from './graphql/costo';
+
 import authRoutes from './routes/auth.routes';
 import productosRoutes from './routes/productos.routes';
 import pedidosRoutes from './routes/pedidos.routes';
@@ -50,13 +52,13 @@ const apolloServer = new ApolloServer({
       ...catalogoResolvers.Query,
       ...pedidosResolvers.Query,
       ...sesionResolvers.Query,
-      ...resenasResolvers.Query,      
+      ...resenasResolvers.Query,
       ...adminResolvers.Query,
     },
     Mutation: {
       ...pedidosResolvers.Mutation,
       ...sesionResolvers.Mutation,
-      ...resenasResolvers.Mutation,     
+      ...resenasResolvers.Mutation,
       ...adminResolvers.Mutation,
     },
   },
@@ -66,6 +68,8 @@ const apolloServer = new ApolloServer({
     limitarAlias(MAXIMO_ALIAS),
     limitarProfundidad(MAXIMA_PROFUNDIDAD),
   ],
+  // Falla 28: límite de costo por operación.
+  plugins: [pluginCosto()],
 });
 
 const graphqlMiddleware = apolloServer.start().then(() =>
