@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import app from '../src/app';
 
-async function gql(query: string) {
+async function gql(query: string, variables?: Record<string, unknown>) {
   return request(app)
     .post('/graphql')
     .set('Content-Type', 'application/json')
-    .send({ query });
+    .send({ query, variables });
 }
 
 // Profundidad 6 (dentro del máximo), pero con listas anidadas: costo enorme.
@@ -51,5 +51,14 @@ describe('Falla 28: costo por operación', () => {
       (e: { extensions?: { code?: string } }) => e.extensions?.code,
     );
     expect(codigos).not.toContain('TOO_MANY_REQUESTS');
+  });
+
+  it('CA-9: una variable inválida no termina en INTERNAL_SERVER_ERROR', async () => {
+    const r = await gql(
+      'query P($limit: Int) { productos(limit: $limit) { id } }',
+      { limit: 4.5 },
+    );
+    const codigo = r.body.errors[0].extensions.code;
+    expect(codigo).not.toBe('INTERNAL_SERVER_ERROR');
   });
 });
