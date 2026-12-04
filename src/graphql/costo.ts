@@ -39,16 +39,25 @@ export function pluginCosto(maximo: number = MAXIMO_COSTO): ApolloServerPlugin {
     async requestDidStart() {
       return {
         async didResolveOperation({ request, document, schema }) {
-          const costo = getComplexity({
-            schema,
-            query: document,
-            variables: request.variables ?? {},
-            operationName: request.operationName ?? undefined,
-            estimators: [
-              estimadorListas,
-              simpleEstimator({ defaultComplexity: 1 }),
-            ],
-          });
+          let costo: number;
+
+          try {
+            costo = getComplexity({
+              schema,
+              query: document,
+              variables: request.variables ?? {},
+              operationName: request.operationName ?? undefined,
+              estimators: [
+                estimadorListas,
+                simpleEstimator({ defaultComplexity: 1 }),
+              ],
+            });
+          } catch {
+            // Variables inválidas (por ejemplo 4.5 en un Int): no se puede
+            // estimar el costo. Se deja pasar y Apollo las rechaza después
+            // con su error normal de variables (BAD_USER_INPUT).
+            return;
+          }
 
           if (costo > maximo) {
             throw new GraphQLError(
