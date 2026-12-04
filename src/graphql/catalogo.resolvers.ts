@@ -1,6 +1,7 @@
 import * as catalogo from '../services/catalogo.service';
 import { NOTAS_ORIGEN } from '../catalogo';
 import type { ProductoConPrecio, Variedad } from '../tipos';
+import { normalizarLimit } from './limites';
 
 interface FiltroProductosGraphQL {
   tipo?: string;
@@ -19,9 +20,10 @@ export const catalogoResolvers = {
   Query: {
     productos: async (
       _parent: unknown,
-      args: { filtro?: FiltroProductosGraphQL },
+      args: { filtro?: FiltroProductosGraphQL; limit?: number | null },
     ): Promise<ProductoConPrecio[]> => {
       const filtro = args.filtro ?? {};
+      const limit = normalizarLimit(args.limit);
 
       const productos = await catalogo.listar({
         tipo: filtro.tipo,
@@ -29,13 +31,12 @@ export const catalogoResolvers = {
         q: filtro.texto,
       });
 
-      if (filtro.precioMax === undefined) {
-        return productos;
-      }
+      const filtrados =
+        filtro.precioMax === undefined
+          ? productos
+          : productos.filter((producto) => producto.precio <= filtro.precioMax!);
 
-      return productos.filter(
-        (producto) => producto.precio <= filtro.precioMax!,
-      );
+      return filtrados.slice(0, limit);
     },
 
     producto: async (

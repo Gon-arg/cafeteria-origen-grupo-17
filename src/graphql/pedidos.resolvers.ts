@@ -9,6 +9,7 @@ import type {
   MesaGraphQL,
   PedidoGraphQL,
 } from './loaders';
+import { normalizarLimit } from './limites';
 import { exigirRol } from './seguridad';
 
 const ESTADOS_GRAPHQL = {
@@ -109,10 +110,12 @@ export const pedidosResolvers = {
 
     pedidos: async (
       _parent: unknown,
-      args: { mesaId?: number; estado?: string },
+      args: { mesaId?: number; estado?: string; limit?: number | null },
       contexto: GraphQLContext,
     ): Promise<PedidoGraphQL[]> => {
       exigirPersonal(contexto);
+
+      const limit = normalizarLimit(args.limit);
 
       const estadoDB = args.estado
         ? ESTADOS_DB[args.estado as keyof typeof ESTADOS_DB]
@@ -139,11 +142,14 @@ export const pedidosResolvers = {
         ? `WHERE ${condiciones.join(' AND ')}`
         : '';
 
+      parametros.push(limit);
+
       const { rows } = await db.query<PedidoGraphQL>(
         `SELECT *
          FROM pedidos
          ${where}
-         ORDER BY creado_en DESC, id DESC`,
+         ORDER BY creado_en DESC, id DESC
+         LIMIT $${parametros.length}`,
         parametros,
       );
 
