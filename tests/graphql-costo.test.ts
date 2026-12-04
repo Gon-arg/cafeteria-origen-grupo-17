@@ -41,7 +41,7 @@ describe('Falla 28: límite de resultados', () => {
 describe('Falla 28: costo por operación', () => {
   it('CA-7: una consulta con listas anidadas es rechazada por costo', async () => {
     const r = await gql(CONSULTA_ABUSIVA);
-    expect(r.body.data).toBeUndefined();
+    expect(r.body.data ?? null).toBeNull();
     expect(r.body.errors[0].extensions.code).toBe('TOO_MANY_REQUESTS');
   });
 
