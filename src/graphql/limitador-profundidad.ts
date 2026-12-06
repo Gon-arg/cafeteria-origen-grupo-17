@@ -55,7 +55,7 @@ export function limitarProfundidad(maximo: number = MAXIMA_PROFUNDIDAD) {
         if (nivel > maximo) {
           context.reportError(
             new GraphQLError(
-              `La consulta supera la profundidad máxima permitida (${maximo}).`,
+               'La consulta supera la profundidad máxima permitida.',
               { nodes: node },
             ),
           );
