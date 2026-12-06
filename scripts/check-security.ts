@@ -1,10 +1,10 @@
 /**
  * =============================================================================
- * CHECKLIST DE SEGURIDAD EN CÓDIGO WEB — Cafetería Origen
+ * CHECKLIST DE SEGURIDAD EN CÓDIGO WEB — Cafetería Origen (versión GraphQL)
  * =============================================================================
  *
  * Recorre el código del proyecto y evalúa, punto por punto, los ítems de las
- * planillas de seguridad del apunte "Redes y Seguridad" (OWASP Top 10).
+ * planillas de seguridad (OWASP Top 10) y las fallas propias de GraphQL.
  *
  *   npm run check:security
  *
@@ -15,8 +15,7 @@
  *
  * El código de salida del proceso es 1 si falla algún control crítico.
  *
- * NOTA IMPORTANTE: este script NO explota nada. Sólo analiza el código
- * estáticamente, igual que las planillas de revisión del apunte.
+ * NOTA: este script NO explota nada. Sólo analiza el código estáticamente.
  * =============================================================================
  */
 
@@ -79,7 +78,9 @@ function listarArchivos(rel: string): string[] {
       if (entrada.isDirectory()) {
         if (entrada.name === 'node_modules') continue;
         recorrer(completo);
-      } else if (/\.(ts|js|html|sql|yml|yaml)$/.test(entrada.name)) {
+      } else if (/\.(ts|js|html|sql|yml|yaml|graphql)$/.test(entrada.name)) {
+        // generated.ts lo produce el codegen: no es código escrito a mano.
+        if (entrada.name === 'generated.ts') continue;
         salida.push(completo);
       }
     }
@@ -111,23 +112,22 @@ const CONTROLES: Control[] = [
     categoria: 'Inyección SQL',
     titulo: 'Ninguna consulta SQL interpola la entrada del usuario',
     detalle:
-      'No debe aparecer SQL con ${...} dentro. Usar consultas parametrizadas ($1, $2, ...) y valores por separado. ' +
-      'Excepción: la lista de columnas de un UPDATE puede armarse con .join() si cada campo sale de una lista blanca.',
+      'No debe aparecer SQL con ${...} dentro. Usar consultas parametrizadas ($1, $2, ...). ' +
+      'Excepciones: listas de columnas armadas con .join() desde una lista blanca y el fragmento ${where}, ' +
+      'que se arma con condiciones fijas y marcadores posicionales.',
     tipo: 'ausente',
-    archivos: ['src/services', 'src/routes'],
-    // Las palabras clave van con \b para no confundir "AND" dentro de "randomUUID"
-    // y la excepción de .join() cubre las listas de columnas con lista blanca.
+    archivos: ['src/services', 'src/graphql', 'src/routes'],
     patron:
-      /`[^`]*(?:\bSELECT|\bINSERT|\bUPDATE|\bDELETE|\bFROM|\bWHERE|\bVALUES|\bSET|\bAND|\bOR|\bLIKE|\bORDER BY|\bGROUP BY|\bLIMIT)[^`]*?(?<!\$)\$\{(?![^}]*\.join\()/i,
+      /`[^`]*(?:\bSELECT|\bINSERT|\bUPDATE|\bDELETE|\bFROM|\bWHERE|\bVALUES|\bSET|\bAND|\bOR|\bLIKE|\bORDER BY|\bGROUP BY|\bLIMIT)[^`]*?(?<!\$)\$\{(?![^}]*\.join\()(?!where\})/i,
     critico: true,
   },
   {
     id: 'SQLI-02',
     categoria: 'Inyección SQL',
-    titulo: 'La capa de servicios usa consultas parametrizadas',
-    detalle: 'Deben existir consultas con marcadores posicionales ($1, $2, ...) en src/services.',
+    titulo: 'La capa de servicios y los resolvers usan consultas parametrizadas',
+    detalle: 'Deben existir consultas con marcadores posicionales ($1, $2, ...).',
     tipo: 'presente',
-    archivos: ['src/services'],
+    archivos: ['src/services', 'src/graphql'],
     patron: /\$\d/,
     critico: true,
   },
@@ -183,12 +183,12 @@ const CONTROLES: Control[] = [
   {
     id: 'XSS-02',
     categoria: 'XSS',
-    titulo: 'Los mensajes de error del servidor no reflejan la entrada',
+    titulo: 'Los mensajes de error no reflejan la entrada del usuario',
     detalle:
       'Un mensaje de error que incluye lo que mandó el cliente es un vector de XSS reflejado. Usar mensajes genéricos.',
     tipo: 'ausente',
-    archivos: ['src/routes', 'src/middleware'],
-    patron: /error\s*:\s*`[^`]*\$\{/,
+    archivos: ['src/routes', 'src/middleware', 'src/graphql'],
+    patron: /error\s*:\s*`[^`]*\$\{|new GraphQLError\(\s*`[^`]*\$\{/,
     critico: true,
   },
   {
@@ -209,8 +209,12 @@ const CONTROLES: Control[] = [
     detalle:
       'El texto de las reseñas debe tener límite de longitud y control de formato antes de guardarlo.',
     tipo: 'presente',
-    archivos: ['src/routes/comentarios.routes.ts', 'src/services/comentarios.service.ts'],
-    patron: /longitud|maxlength|\.length|trim\s*\(|sanitiz|escap/i,
+    archivos: [
+      'src/graphql/resenas.resolvers.ts',
+      'src/services/comentarios.service.ts',
+      'src/routes/comentarios.routes.ts',
+    ],
+    patron: /longitud|maxlength|\.length|\.max\s*\(|trim\s*\(|sanitiz|escap/i,
     critico: false,
   },
 
@@ -222,9 +226,9 @@ const CONTROLES: Control[] = [
     categoria: 'CSRF',
     titulo: 'Existe un token anti-CSRF',
     detalle:
-      'Generar un token aleatorio por sesión, incluirlo en los formularios y validarlo en el servidor (cabecera X-CSRF-Token o campo _csrf).',
+      'Generar un token aleatorio por sesión, incluirlo en las peticiones y validarlo en el servidor (cabecera X-CSRF-Token y campo _csrf).',
     tipo: 'presente',
-    archivos: ['src'],
+    archivos: ['src/middleware', 'src/app.ts'],
     patron: /csrf/i,
     critico: true,
   },
@@ -245,18 +249,19 @@ const CONTROLES: Control[] = [
     detalle:
       'Comprobar la cabecera Origin o Referer de las peticiones POST/PUT/PATCH/DELETE.',
     tipo: 'presente',
-    archivos: ['src'],
+    archivos: ['src/middleware', 'src/app.ts'],
     patron: /['"]origin['"]|headers\.origin|referer/i,
     critico: false,
   },
   {
     id: 'CSRF-04',
     categoria: 'CSRF',
-    titulo: 'Las operaciones que cambian estado no se hacen con GET',
-    detalle: 'Usar POST / PUT / PATCH / DELETE para crear, modificar y borrar.',
+    titulo: 'Apollo tiene csrfPrevention activado',
+    detalle:
+      'En opcionesSeguridadApollo debe estar csrfPrevention: true: rechaza text/plain y formularios sin cabecera de preflight.',
     tipo: 'presente',
-    archivos: ['src/routes'],
-    patron: /router\.(post|put|patch|delete)\(/,
+    archivos: ['src/graphql/seguridad.ts'],
+    patron: /csrfPrevention\s*:\s*true/,
     critico: true,
   },
 
@@ -266,12 +271,12 @@ const CONTROLES: Control[] = [
   {
     id: 'VAL-01',
     categoria: 'Validación de entrada',
-    titulo: 'Los ids de las rutas se validan como enteros',
+    titulo: 'Los ids recibidos se validan como enteros',
     detalle:
-      'Convertir y validar los parámetros de ruta (Number / parseInt + Number.isInteger) antes de usarlos.',
+      'Convertir y validar los ids (Number / parseInt + Number.isInteger, o regex en Zod) antes de usarlos.',
     tipo: 'presente',
-    archivos: ['src/routes', 'src/validacion.ts'],
-    patron: /Number\.isInteger|parseInt|Number\s*\(/,
+    archivos: ['src/graphql', 'src/validacion.ts'],
+    patron: /Number\.isInteger|Number\.isSafeInteger|parseInt|Number\s*\(|\.regex\s*\(/,
     critico: true,
   },
   {
@@ -279,10 +284,10 @@ const CONTROLES: Control[] = [
     categoria: 'Validación de entrada',
     titulo: 'Se validan tipo, longitud y rango de las entradas',
     detalle:
-      'La validación tiene que estar en el servidor (no sólo en el HTML). Se recomienda un módulo src/validacion.ts con funciones de validación.',
+      'La validación tiene que estar en el servidor (no sólo en el HTML). Se usa Zod en los resolvers de mutación.',
     tipo: 'presente',
-    archivos: ['src'],
-    patron: /validac|validar|sanitiz/i,
+    archivos: ['src/graphql', 'src/validacion.ts'],
+    patron: /from\s+['"]zod['"]|validac|validar|sanitiz/i,
     critico: true,
   },
   {
@@ -292,8 +297,8 @@ const CONTROLES: Control[] = [
     detalle:
       'Definir exactamente qué valores se aceptan (tipo de café, origen, estado del pedido, rol) en lugar de rechazar los prohibidos.',
     tipo: 'presente',
-    archivos: ['src'],
-    patron: /whitelist|lista blanca|permitidos|valoresValidos|ALLOWED|ENUM/i,
+    archivos: ['src/graphql', 'src/services'],
+    patron: /z\.enum\s*\(|whitelist|lista blanca|permitidos|valoresValidos|ALLOWED|ENUM|ESTADOS_DB|ROLES_DB/i,
     critico: true,
   },
   {
@@ -301,9 +306,9 @@ const CONTROLES: Control[] = [
     categoria: 'Validación de entrada',
     titulo: 'La carga de archivos valida la extensión',
     detalle:
-      'Validar la extensión contra una lista blanca y comprobar el tipo MIME real del archivo.',
+      'La subida de imágenes sigue por REST (POST /api/admin/imagenes). Validar la extensión contra una lista blanca y el tipo MIME real.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
+    archivos: ['src/routes'],
     patron: /extname|mime|extension|extensiones/i,
     critico: true,
   },
@@ -313,7 +318,7 @@ const CONTROLES: Control[] = [
     titulo: 'La carga de archivos limita el tamaño',
     detalle: 'Verificar el tamaño del archivo antes de escribirlo en disco.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
+    archivos: ['src/routes'],
     patron: /statSync|\.size\s*[<>=]|\.length\s*[<>]|MAX_SIZE|TAMANO_MAX|SIZE_MAX|LIMITE_SIZE/i,
     critico: true,
   },
@@ -324,7 +329,7 @@ const CONTROLES: Control[] = [
     detalle:
       'El manejador de errores debe responder con un mensaje genérico y dejar el detalle real en el log del servidor.',
     tipo: 'ausente',
-    archivos: ['src/middleware/errores.ts', 'src/app.ts'],
+    archivos: ['src/middleware/errores.ts', 'src/app.ts', 'src/graphql/seguridad.ts'],
     patron: /stack\s*:\s*(err|error)\.stack/,
     critico: true,
   },
@@ -336,7 +341,7 @@ const CONTROLES: Control[] = [
     id: 'AUTH-01',
     categoria: 'Autenticación y sesiones',
     titulo: 'Las contraseñas se hashean con bcrypt y salt',
-    detalle: 'Usar bcryptjs (ya instalado) para hashear y comparar contraseñas. Nunca guardar el texto plano.',
+    detalle: 'Usar bcryptjs para hashear y comparar contraseñas. Nunca guardar el texto plano.',
     tipo: 'presente',
     archivos: ['src'],
     patron: /from\s+['"]bcryptjs['"]|require\(['"]bcryptjs['"]\)|bcrypt\./,
@@ -368,10 +373,10 @@ const CONTROLES: Control[] = [
     categoria: 'Autenticación y sesiones',
     titulo: 'Hay protección contra fuerza bruta',
     detalle:
-      'Aplicar rate limiting con express-rate-limit (ya instalado) sobre el endpoint de login, con límite por IP y por cuenta.',
+      'Limitar los intentos de login por intento (no por petición HTTP): el resolver de login usa el limitador de intentos.',
     tipo: 'presente',
-    archivos: ['src'],
-    patron: /express-rate-limit|rateLimit|rate_limit/i,
+    archivos: ['src/graphql/sesion.resolvers.ts', 'src/graphql/limitador-login.ts'],
+    patron: /crearLimitadorIntentos|limitadorLogin|registrarFallo/,
     critico: true,
   },
   {
@@ -389,7 +394,7 @@ const CONTROLES: Control[] = [
     categoria: 'Autenticación y sesiones',
     titulo: 'La cookie de sesión es Secure y SameSite',
     detalle:
-      'Agregar secure y sameSite a la configuración de la cookie. La bandera Secure puede activarse por entorno (por ejemplo secure: process.env.NODE_ENV === "production"), para que la demo local sobre HTTP siga funcionando.',
+      'Agregar secure y sameSite a la configuración de la cookie. Secure puede activarse por entorno (secure: process.env.NODE_ENV === "production").',
     tipo: 'presente',
     archivos: ['src/middleware/sesion.ts'],
     patron: /secure\s*:/i,
@@ -443,7 +448,7 @@ const CONTROLES: Control[] = [
     detalle:
       'Al cerrar sesión hay que borrar la sesión del almacén del servidor, no sólo la cookie del navegador.',
     tipo: 'presente',
-    archivos: ['src/routes/auth.routes.ts'],
+    archivos: ['src/graphql/sesion.resolvers.ts'],
     patron: /destruirSesion\s*\(|borrarSesion\s*\(|eliminarSesion\s*\(|sesiones\.delete\s*\(/,
     critico: true,
   },
@@ -454,8 +459,8 @@ const CONTROLES: Control[] = [
     detalle:
       'No distinguir entre "usuario inexistente" y "contraseña incorrecta": responder siempre lo mismo.',
     tipo: 'ausente',
-    archivos: ['src/routes/auth.routes.ts'],
-    patron: /no existe en el sistema|La contraseña es incorrecta|contraseña incorrecta/i,
+    archivos: ['src/graphql/sesion.resolvers.ts', 'src/routes/auth.routes.ts'],
+    patron: /no existe en el sistema|La contraseña es incorrecta|contraseña incorrecta\.?['"`]\s*,/i,
     critico: true,
   },
   {
@@ -472,23 +477,23 @@ const CONTROLES: Control[] = [
   {
     id: 'AUTH-14',
     categoria: 'Autenticación y sesiones',
-    titulo: 'Las rutas de administración exigen el rol admin',
+    titulo: 'Las operaciones de administración exigen el rol ADMIN',
     detalle:
-      'Aplicar requiereRol("admin") a las rutas de administración: si no, cualquiera autenticado (incluso con rol "cliente") entra al panel.',
+      'Cada resolver de administración (usuarios, cambiarRol, reportePorOrigen, probarConexion) debe llamar a exigirRol(contexto, "admin").',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
-    patron: /requiereRol\s*\(/,
+    archivos: ['src/graphql/admin.resolvers.ts'],
+    patron: /exigirRol\s*\(\s*\w+\s*,\s*['"]admin['"]/,
     critico: true,
   },
   {
     id: 'AUTH-15',
     categoria: 'Autenticación y sesiones',
-    titulo: 'El rol de un usuario no se acepta sin verificar',
+    titulo: 'Un usuario no puede cambiarse su propio rol',
     detalle:
-      'La actualización de usuarios debe comprobar el rol de quien la pide antes de cambiar el campo "rol" (escalada de privilegios).',
+      'cambiarRol debe comparar el id del objetivo con el del admin que lo pide y rechazarlo con FORBIDDEN.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
-    patron: /req\.usuario\.rol\s*===|req\.usuario\.rol\s*!==|ROLES_ADMIN|ADMIN_ROLES/i,
+    archivos: ['src/graphql/admin.resolvers.ts'],
+    patron: /objetivoId\s*===|propio rol|admin\.id/i,
     critico: false,
   },
 
@@ -510,9 +515,9 @@ const CONTROLES: Control[] = [
     id: 'CMD-02',
     categoria: 'Inyección de comandos',
     titulo: 'El comando se ejecuta sin shell y con argumentos separados',
-    detalle: 'Usar spawn("ping", ["-c", "3", host], { shell: false }).',
+    detalle: 'Usar spawn("ping", ["-c", "3", host], { shell: false }) o execFile.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
+    archivos: ['src/services', 'src/graphql'],
     patron: /spawn\s*\(|execFile\s*\(/,
     critico: true,
   },
@@ -520,22 +525,21 @@ const CONTROLES: Control[] = [
     id: 'CMD-03',
     categoria: 'Inyección de comandos',
     titulo: 'El host se valida contra una lista blanca',
-    detalle:
-      'Sólo se permite consultar a los servidores de proveedor conocidos: el resto se rechaza.',
+    detalle: 'Sólo se permite consultar a los hosts conocidos: el resto se rechaza.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
+    archivos: ['src/services', 'src/graphql'],
     patron: /whitelist|lista blanca|permitidos|HOSTS|validos/i,
     critico: true,
   },
 
   // -------------------------------------------------------------------------
-  // 7. AJUSTES DE CONFIGURACIÓN Y EXPOSICIÓN DE INFORMACIÓN
+  // 7. CONFIGURACIÓN Y EXPOSICIÓN DE INFORMACIÓN
   // -------------------------------------------------------------------------
   {
     id: 'CFG-01',
     categoria: 'Configuración',
     titulo: 'Se usan cabeceras de seguridad (helmet)',
-    detalle: 'helmet ya está instalado: app.use(helmet({ contentSecurityPolicy: {...} })).',
+    detalle: 'app.use(helmet({ contentSecurityPolicy: {...} })).',
     tipo: 'presente',
     archivos: ['src/app.ts'],
     patron: /helmet/i,
@@ -555,22 +559,22 @@ const CONTROLES: Control[] = [
   {
     id: 'CFG-03',
     categoria: 'Configuración',
-    titulo: 'El endpoint de diagnóstico está protegido',
+    titulo: 'No existe ninguna query de diagnóstico en el esquema',
     detalle:
-      '/api/_diagnostico no puede quedar abierto a cualquiera: debe exigir sesión (y rol admin) o eliminarse.',
-    tipo: 'presente',
-    archivos: ['src/routes/debug.routes.ts'],
-    patron: /requiereSesion|requiereRol/,
+      'El esquema GraphQL no puede tener queries como _health o de diagnóstico (fallas 21-22).',
+    tipo: 'ausente',
+    archivos: ['src/graphql/schema.graphql'],
+    patron: /\b_health\b|diagnostico|\bdebug\b/i,
     critico: true,
   },
   {
     id: 'CFG-04',
     categoria: 'Configuración',
-    titulo: 'El diagnóstico no filtra variables de entorno',
-    detalle: 'No devolver process.env completo ni credenciales en la respuesta.',
+    titulo: 'Ninguna respuesta devuelve las variables de entorno',
+    detalle: 'No devolver process.env completo ni credenciales en una respuesta.',
     tipo: 'ausente',
-    archivos: ['src/routes/debug.routes.ts'],
-    patron: /process\.env/,
+    archivos: ['src/routes', 'src/graphql'],
+    patron: /\.\.\.process\.env|JSON\.stringify\(\s*process\.env|:\s*process\.env\s*[,}]/,
     critico: true,
   },
   {
@@ -583,6 +587,102 @@ const CONTROLES: Control[] = [
     patron: /^\s*USER\s+\w+/m,
     critico: false,
   },
+
+  // -------------------------------------------------------------------------
+  // 8. FALLAS PROPIAS DE GRAPHQL (21, 22 y 25 a 32)
+  // -------------------------------------------------------------------------
+  {
+    id: 'GQL-21',
+    categoria: 'GraphQL',
+    titulo: 'formatError oculta el stack y el detalle interno (fallas 21-22)',
+    detalle:
+      'formatearError debe borrar extensions.stacktrace y devolver un mensaje genérico para los errores no previstos.',
+    tipo: 'presente',
+    archivos: ['src/graphql/seguridad.ts'],
+    patron: /delete\s+extensiones\.stacktrace/,
+    critico: true,
+  },
+  {
+    id: 'GQL-25',
+    categoria: 'GraphQL',
+    titulo: 'Introspección desactivada en producción (falla 25)',
+    detalle: 'introspection: entorno !== "production" en opcionesSeguridadApollo.',
+    tipo: 'presente',
+    archivos: ['src/graphql/seguridad.ts'],
+    patron: /introspection\s*:\s*entorno\s*!==\s*['"]production['"]/,
+    critico: true,
+  },
+  {
+    id: 'GQL-26',
+    categoria: 'GraphQL',
+    titulo: 'Límite de alias por operación y de intentos de login (falla 26)',
+    detalle: 'La regla limitarAlias debe estar en validationRules de Apollo.',
+    tipo: 'presente',
+    archivos: ['src/app.ts'],
+    patron: /limitarAlias\s*\(/,
+    critico: true,
+  },
+  {
+    id: 'GQL-27',
+    categoria: 'GraphQL',
+    titulo: 'Profundidad máxima de consulta (falla 27)',
+    detalle: 'La regla limitarProfundidad debe estar en validationRules de Apollo.',
+    tipo: 'presente',
+    archivos: ['src/app.ts'],
+    patron: /limitarProfundidad\s*\(/,
+    critico: true,
+  },
+  {
+    id: 'GQL-28',
+    categoria: 'GraphQL',
+    titulo: 'Costo por operación y limit máximo (falla 28)',
+    detalle: 'El plugin pluginCosto debe estar en plugins de Apollo y las listas usan normalizarLimit.',
+    tipo: 'presente',
+    archivos: ['src/app.ts'],
+    patron: /plugins\s*:\s*\[[^\]]*pluginCosto\s*\(/,
+    critico: true,
+  },
+  {
+    id: 'GQL-29',
+    categoria: 'GraphQL',
+    titulo: 'Batching deshabilitado (falla 29)',
+    detalle: 'allowBatchedHttpRequests: false en opcionesSeguridadApollo.',
+    tipo: 'presente',
+    archivos: ['src/graphql/seguridad.ts'],
+    patron: /allowBatchedHttpRequests\s*:\s*false/,
+    critico: true,
+  },
+  {
+    id: 'GQL-30',
+    categoria: 'GraphQL',
+    titulo: 'Control de rol en el campo Mesa.pedidos (falla 30)',
+    detalle:
+      'El resolver de Mesa.pedidos debe llamar a exigirPersonal/exigirRol: una query pública no puede llegar a datos privados por una relación.',
+    tipo: 'presente',
+    archivos: ['src/graphql/pedidos.resolvers.ts'],
+    patron: /Mesa\s*:\s*\{\s*pedidos[\s\S]{0,300}?exigir(Personal|Rol)\s*\(/,
+    critico: true,
+  },
+  {
+    id: 'GQL-31',
+    categoria: 'GraphQL',
+    titulo: 'Sin sugerencias que filtren el esquema (falla 31)',
+    detalle: 'hideSchemaDetailsFromClientErrors: true en opcionesSeguridadApollo.',
+    tipo: 'presente',
+    archivos: ['src/graphql/seguridad.ts'],
+    patron: /hideSchemaDetailsFromClientErrors\s*:\s*true/,
+    critico: true,
+  },
+  {
+    id: 'GQL-32',
+    categoria: 'GraphQL',
+    titulo: 'Tamaño de petición limitado a 100 KB (falla 32)',
+    detalle: "express.json({ limit: '100kb' }) montado sobre /graphql antes del parser general.",
+    tipo: 'presente',
+    archivos: ['src/app.ts'],
+    patron: /['"]\/graphql['"]\s*,\s*express\.json\(\s*\{\s*limit\s*:\s*['"]100kb['"]/,
+    critico: true,
+  },
 ];
 
 /* ============================== evaluación ============================== */
@@ -591,8 +691,8 @@ function evaluar(control: Control): Resultado {
   const archivos = control.archivos.flatMap(listarArchivos);
   const hallazgos: Hallazgo[] = [];
 
-  // Si el archivo a revisar no existe, el control NO puede darse por
-  // cumplido: se reporta como falla para no dar un falso positivo.
+  // Si no existe ninguno de los archivos a revisar, el control NO puede darse
+  // por cumplido: se reporta como falla para no dar un falso positivo.
   if (archivos.length === 0) {
     return {
       ok: false,
@@ -637,8 +737,8 @@ function color(texto: string, codigo: string): string {
 
 function imprimir(): void {
   console.log('');
-  console.log(color('  CHECKLIST DE SEGURIDAD — CAFETERÍA ORIGEN', '1;33'));
-  console.log(color('  ────────────────────────────────────────────────────────────', '33'));
+  console.log(color('  CHECKLIST DE SEGURIDAD — CAFETERÍA ORIGEN (GraphQL)', '1;33'));
+  console.log(color('  ' + '─'.repeat(60), '33'));
   console.log('');
 
   const categorias: string[] = [];
@@ -676,13 +776,13 @@ function imprimir(): void {
   }
 
   const aprobados = criticosTotales - criticosFallados;
-  console.log(color('  ────────────────────────────────────────────────────────────', '33'));
+  console.log(color('  ' + '─'.repeat(60), '33'));
 
   if (criticosFallados === 0) {
     console.log(color(`  ✔ Todos los controles críticos están cubiertos (${aprobados}/${criticosTotales}).`, '32'));
   } else {
     console.log(
-      color(`  ✘ Faltan ${criticosFallados} control(es) crítico(s): ${aprobados}/${criticosTotales}.`, '31')
+      color(`  ✘ Faltan ${criticosFallados} control(es) crítico(s): ${aprobados}/${criticosTotales}.`, '31'),
     );
   }
   if (avisos > 0) {
