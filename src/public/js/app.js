@@ -46,6 +46,16 @@
 
   var RESENAS = 'query Resenas { resenas { id autor texto puntaje creadaEn } }';
 
+  // Arranque del sitio: menú y reseñas en una sola petición.
+  var INICIO = [
+    'query Inicio($filtro: FiltroProductos) {',
+    '  productos(filtro: $filtro) {',
+    '    id tipo nombre tamanio precio variedad { nombre descripcion }',
+    '  }',
+    '  resenas { id autor texto puntaje creadaEn }',
+    '}',
+  ].join('\n');
+
   var CREAR_PEDIDO = [
     'mutation CrearPedido($input: NuevoPedidoInput!) {',
     '  crearPedido(input: $input) { id total mesa { numero } }',
@@ -85,6 +95,12 @@
   function cargarProductos(cliente, e) {
     return cliente.consultar(PRODUCTOS, { filtro: construirFiltro(e) }).then(function (data) {
       return data.productos;
+    });
+  }
+
+  function cargarInicio(cliente, e) {
+    return cliente.consultar(INICIO, { filtro: construirFiltro(e) }).then(function (data) {
+      return { productos: data.productos, resenas: data.resenas };
     });
   }
 
@@ -291,34 +307,48 @@
   }
 
   /* --------------------------------------------------------------- reseñas */
+  function renderResenas(resenas) {
+    var cont = $('#lista-resenas');
+    vaciar(cont);
+
+    if (resenas.length === 0) {
+      cont.appendChild(el('p', 'empty', 'Todavía no hay reseñas. ¡Sé el primero!'));
+      return;
+    }
+
+    resenas.forEach(function (c) {
+      var estrellas = '';
+      for (var i = 0; i < Number(c.puntaje || 0); i++) estrellas += '★';
+
+      var nota = el('article', 'review');
+
+      var cabecera = el('div', 'review-head');
+      cabecera.appendChild(el('span', 'review-author', c.autor));
+      cabecera.appendChild(el('span', 'review-stars', estrellas));
+      nota.appendChild(cabecera);
+
+      nota.appendChild(el('p', 'review-text', c.texto));
+      cont.appendChild(nota);
+    });
+  }
+
   function cargarReseñas() {
     return window.GraphQL.consultar(RESENAS, {}).then(
       function (data) { return data.resenas; },
       function () { return []; },
-    ).then(function (resenas) {
-      var cont = $('#lista-resenas');
-      vaciar(cont);
+    ).then(renderResenas);
+  }
 
-      if (resenas.length === 0) {
-        cont.appendChild(el('p', 'empty', 'Todavía no hay reseñas. ¡Sé el primero!'));
-        return;
-      }
+  function mostrarInicio(datos) {
+    renderProductos(datos.productos);
+    renderResultado(estado.q, datos.productos.length);
+    renderResenas(datos.resenas);
+  }
 
-      resenas.forEach(function (c) {
-        var estrellas = '';
-        for (var i = 0; i < Number(c.puntaje || 0); i++) estrellas += '★';
-
-        var nota = el('article', 'review');
-
-        var cabecera = el('div', 'review-head');
-        cabecera.appendChild(el('span', 'review-author', c.autor));
-        cabecera.appendChild(el('span', 'review-stars', estrellas));
-        nota.appendChild(cabecera);
-
-        nota.appendChild(el('p', 'review-text', c.texto));
-        cont.appendChild(nota);
-      });
-    });
+  // Si la petición única falla, se reintenta por separado para no perder el menú.
+  function cargaDeRespaldo() {
+    cargarCatalogo();
+    cargarReseñas();
   }
 
   function enviarReseña(evento) {
@@ -387,8 +417,7 @@
     $('#form-resena').addEventListener('submit', enviarReseña);
 
     // Carga inicial
-    cargarCatalogo();
-    cargarReseñas();
+    cargarInicio(window.GraphQL, estado).then(mostrarInicio, cargaDeRespaldo);
     renderCarrito();
   }
 
@@ -402,6 +431,8 @@
     cargarProductos: cargarProductos,
     crearPedido: crearPedido,
     crearResena: crearResena,
+    INICIO: INICIO,
+    cargarInicio: cargarInicio,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
