@@ -1,36 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import bcrypt from 'bcryptjs';
-import app from '../src/app';
+import { app, crearSesion } from './helpers';
 import { inicializarBase } from '../src/inicializar';
-import * as db from '../src/db';
 
-const CLAVE = 'Clave_Csrf_2026!';
-const USUARIO = 'graphql_csrf';
 const YO = { query: 'query Yo { yo { usuario } }' };
-
-async function sesionConToken() {
-  const hash = await bcrypt.hash(CLAVE, 10);
-  await db.query(
-    `INSERT INTO usuarios (username, password, rol, nombre)
-     VALUES ($1, $2, 'cliente', 'Usuario Csrf')
-     ON CONFLICT (username)
-     DO UPDATE SET password = EXCLUDED.password, rol = EXCLUDED.rol`,
-    [USUARIO, hash],
-  );
-
-  const agente = request.agent(app);
-  const login = await agente
-    .post('/api/auth/login')
-    .send({ username: USUARIO, password: CLAVE });
-  if (login.status !== 200) throw new Error('No se pudo iniciar sesión');
-
-  // También deja la cookie csrf-token en el agente.
-  const csrf = await agente.get('/api/csrf-token');
-  if (csrf.status !== 200) throw new Error('No se pudo obtener el token CSRF');
-
-  return { agente, token: csrf.body.token as string };
-}
 
 beforeAll(async () => {
   await inicializarBase();
@@ -84,30 +57,30 @@ describe('Falla 8: csrfPrevention de Apollo', () => {
 
 describe('Falla 8: token CSRF con sesión', () => {
   it('CA-5: con sesión y sin token, el POST es rechazado (403)', async () => {
-    const { agente } = await sesionConToken();
+    const sesion = await crearSesion('cliente');
 
-    const r = await agente.post('/graphql').send(YO);
+    const r = await sesion.agente.post('/graphql').send(YO);
 
     expect(r.status).toBe(403);
     expect(r.body.error).toMatch(/csrf/i);
   });
 
   it('CA-6: con sesión y solo el header (sin _csrf en el body), es rechazado', async () => {
-    const { agente, token } = await sesionConToken();
+    const sesion = await crearSesion('cliente');
 
-    const r = await agente
+    const r = await sesion.agente
       .post('/graphql')
-      .set('X-CSRF-Token', token)
+      .set('X-CSRF-Token', sesion.token!)
       .send(YO);
 
     expect(r.status).toBe(403);
   });
 
   it('CA-7: con sesión y un token incorrecto, es rechazado', async () => {
-    const { agente, token } = await sesionConToken();
-    const falso = 'a'.repeat(token.length);
+    const sesion = await crearSesion('cliente');
+    const falso = 'a'.repeat(sesion.token!.length);
 
-    const r = await agente
+    const r = await sesion.agente
       .post('/graphql')
       .set('X-CSRF-Token', falso)
       .send({ ...YO, _csrf: falso });
@@ -116,26 +89,26 @@ describe('Falla 8: token CSRF con sesión', () => {
   });
 
   it('CA-8: con sesión y el token correcto (cookie, header y body), pasa', async () => {
-    const { agente, token } = await sesionConToken();
+    const sesion = await crearSesion('cliente');
 
-    const r = await agente
+    const r = await sesion.agente
       .post('/graphql')
-      .set('X-CSRF-Token', token)
-      .send({ ...YO, _csrf: token });
+      .set('X-CSRF-Token', sesion.token!)
+      .send({ ...YO, _csrf: sesion.token });
 
     expect(r.status).toBe(200);
     expect(r.body.errors).toBeUndefined();
-    expect(r.body.data.yo.usuario).toBe(USUARIO);
+    expect(r.body.data.yo.usuario).toBe('graphql_cliente');
   });
 
   it('CA-9: un Origin de otro sitio es rechazado aunque el token sea válido', async () => {
-    const { agente, token } = await sesionConToken();
+    const sesion = await crearSesion('cliente');
 
-    const r = await agente
+    const r = await sesion.agente
       .post('/graphql')
       .set('Origin', 'https://sitio-malicioso.example')
-      .set('X-CSRF-Token', token)
-      .send({ ...YO, _csrf: token });
+      .set('X-CSRF-Token', sesion.token!)
+      .send({ ...YO, _csrf: sesion.token });
 
     expect(r.status).toBe(403);
   });
