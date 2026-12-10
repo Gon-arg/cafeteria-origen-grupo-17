@@ -14,7 +14,7 @@ export interface ResenaGraphQL {
   creadaEn: string;
 }
 
-const esquemaResena = z.object({
+export const esquemaResena = z.object({
   texto: z
     .string()
     .refine((t) => t.trim().length >= 1, {
