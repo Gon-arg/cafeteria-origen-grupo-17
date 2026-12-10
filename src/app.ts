@@ -4,6 +4,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { ApolloServer } from '@apollo/server';
 import { expressMiddleware } from '@as-integrations/express4';
+import { extensionEntornoTest } from './graphql/entorno-test';
 
 import config from './config';
 import { rutaNoEncontrada, manejadorErrores } from './middleware/errores';
@@ -43,8 +44,10 @@ const typeDefs = readFileSync(
   'utf8',
 );
 
+const extensionTest = extensionEntornoTest(process.env.NODE_ENV);
+
 const apolloServer = new ApolloServer({
-  typeDefs,
+  typeDefs: extensionTest ? [typeDefs, extensionTest.typeDefs] : typeDefs,
   resolvers: {
     ...catalogoResolvers,
     ...pedidosResolvers,
@@ -60,6 +63,7 @@ const apolloServer = new ApolloServer({
       ...sesionResolvers.Mutation,
       ...resenasResolvers.Mutation,
       ...adminResolvers.Mutation,
+      ...extensionTest?.resolvers.Mutation,
     },
   },
   formatError: formatearError,
