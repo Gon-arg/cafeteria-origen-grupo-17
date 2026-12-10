@@ -28,7 +28,7 @@ const ESTADOS_DB = {
   CANCELADO: 'cancelado',
 } as const;
 
-const esquemaNuevoPedido = z.object({
+export const esquemaNuevoPedido = z.object({
   mesaId: z.number().int().positive().optional(),
   items: z
     .array(
