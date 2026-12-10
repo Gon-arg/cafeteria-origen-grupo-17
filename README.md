@@ -1,10 +1,13 @@
 # ☕ Cafetería Origen — de REST a GraphQL
 
-Trabajo práctico final de Programación IV (TUP · UTN FRBB). La web de la
-cafetería Origen, que ya tenía corregidas las 24 fallas de seguridad del TP4,
-pasó de una API REST a **una única API GraphQL** (`POST /graphql`), sin perder
-ninguna de esas correcciones y sumando la defensa contra las fallas propias de
-GraphQL (25 a 32).
+Trabajo práctico final de Programación IV (TUP · UTN FRBB). Cafetería Origen
+está migrando de REST a GraphQL: el sitio y los paneles consumen principalmente
+`POST /graphql`, con las correcciones de seguridad del TP4 y defensas para los
+riesgos propios de GraphQL (fallas 25 a 32).
+
+**Estado de esta etapa:** las rutas REST heredadas siguen montadas mientras se
+termina de migrar la batería de pruebas. La limpieza de esas rutas corresponde
+a la tarea 8 y se hará después de migrar y mergear los tests.
 
 **Grupo 17.** Documentos del trabajo:
 
@@ -63,30 +66,49 @@ contraseñas están definidas en ese archivo.
 
 ## 2. Tests
 
-Los tests se corren **dentro del contenedor**, porque necesitan la base de datos
-y las variables de entorno:
+Las suites se pueden ejecutar desde el host sin Docker. Sí necesitan un
+PostgreSQL accesible: varios tests conectan a la app y resetean/siembran datos.
+Usá una base descartable dedicada a tests; nunca apuntes a una base de desarrollo
+o con datos que quieras conservar. Node y Vitest ponen `NODE_ENV=test` para las
+suites correspondientes.
+
+En PowerShell, ajustá estos valores a tu PostgreSQL local antes de correr tests:
+
+```powershell
+$env:NODE_ENV = "test"
+$env:DB_HOST = "localhost"
+$env:DB_PORT = "5432"
+$env:DB_NAME = "origen_test"
+$env:DB_USER = "origen_app"
+$env:DB_PASSWORD = "tu contraseña local"
+```
 
 ```bash
-docker compose exec app npm run test:graphql    # vitest: unitarios, resolvers e integración
-docker compose exec app npm test                # funcionales heredados del TP4
-docker compose exec app npm run test:seguridad  # batería de seguridad
-docker compose exec app npm run check:security  # análisis estático de seguridad
-docker compose exec app npm run test:todo       # todo junto
-docker compose exec app npm run typecheck       # TypeScript estricto
+npm run test:graphql    # Vitest: resolvers, integración y unitarios
+npm test                # pruebas funcionales con node:test
+npm run test:seguridad  # batería de seguridad con node:test
+npm run check:security  # análisis estático; no necesita PostgreSQL
+npm run typecheck       # comprobación de TypeScript; no necesita PostgreSQL
+```
+
+Playwright sí usa Docker para levantar una app y una base E2E aisladas:
+
+```bash
+npm run e2e:up
+npm run test:e2e
+npm run e2e:down        # también borra el volumen descartable de E2E
 ```
 
 | Nivel | Herramienta | Qué cubre |
 |---|---|---|
-| Unitarios | Vitest | Validaciones de entrada (Zod), `formatError`, límites de alias, profundidad y costo, transiciones de estado |
-| Resolvers | Vitest + `executeOperation` | Cada query y mutación con su caso feliz y sus errores (`extensions.code`) |
-| Integración HTTP | Vitest + Supertest sobre `POST /graphql` | Sesión con cookie, `csrfPrevention`, límite de tamaño, batching, N+1 |
-| Front | Vitest | Los módulos `graphql.js`, `app.js`, `admin.js` y `barra.js` (operaciones, variables y errores) |
-| Seguridad | `npm run test:seguridad` y `check:security` | Las 24 fallas del TP4 más las 25 a 32 |
+| Unitarios | Vitest | Validaciones, helper de rol, `formatError` y límites de seguridad |
+| Resolvers e integración | Vitest + Apollo/Supertest | Queries y mutaciones, sesión, CSRF y respuestas HTTP |
+| Front | Vitest | Operaciones del cliente GraphQL y módulos del sitio/panel/barra |
+| Seguridad | `npm run test:seguridad` y `check:security` | Baterías dinámicas y reglas estáticas |
+| Navegador | Playwright + Docker | Recorrido de pedido de cliente y atención de barista |
 
-El orden del historial es **test en rojo → código en verde**: el commit del test
-va antes que el de la implementación.
-
----
+El historial de implementación mantiene el orden **test en rojo → código en
+verde** cuando se trabaja con TDD.
 
 ## 3. El esquema GraphQL
 
@@ -283,19 +305,22 @@ El detalle de cada una está en `SEGURIDAD-GRAPHQL.md`.
 
 ---
 
-## 6. Qué queda como REST
+## 6. Estado de las rutas REST
 
-La API es GraphQL. Solo quedan estas rutas REST, a propósito:
+GraphQL ya es la API principal del frontend. En esta etapa de la migración,
+`src/app.ts` todavía monta rutas REST heredadas para que puedan terminarse de
+migrar sus tests. La tarea 8 las retirará después de que esos tests estén
+migrados y mergeados.
 
-| Ruta | Motivo |
-|---|---|
-| `GET /api/salud` | Healthcheck de Docker |
-| `GET /api/csrf-token` | El front necesita obtener el token CSRF propio. **Excepción deliberada** que el enunciado no menciona |
-| `POST /api/admin/imagenes` | Subida de imágenes del panel, con las validaciones del TP4. Subir archivos por GraphQL agrega riesgos que no valen la pena |
+Hoy siguen montadas `/api/auth`, `/api/productos`, `/api/pedidos`,
+`/api/reportes`, `/api/comentarios`, `/api/admin` y `/api/_diagnostico`, además
+de salud y CSRF. La subida actual es `POST /api/admin/subir-archivo`.
 
-La ruta `/api/_diagnostico` (falla 21 y 22) no existe.
-
----
+Al cerrar la tarea 8, el objetivo es conservar `GET /api/salud`,
+`GET /api/csrf-token` y la subida en `POST /api/admin/imagenes`. El cambio de
+ruta de subida está pendiente; no tomar esa lista objetivo como el estado
+implementado en esta rama. La comparación y las mediciones están en
+`REST-VS-GRAPHQL.md`.
 
 ## 7. Estructura
 
