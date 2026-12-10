@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import app from '../src/app';
+import { inicializarBase } from '../src/inicializar';
 
 async function gql(query: string, variables?: Record<string, unknown>) {
   return request(app)
@@ -24,6 +25,11 @@ const CONSULTA_BARRA = `query Barra {
     mesa { numero }
   }
 }`;
+
+// El test pide productos: carga el catálogo en vez de depender de datos previos.
+beforeAll(async () => {
+  await inicializarBase();
+});
 
 describe('Falla 28: límite de resultados', () => {
   it('CA-5: productos respeta el limit pedido', async () => {

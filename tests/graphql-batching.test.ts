@@ -1,8 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import app from '../src/app';
+import { inicializarBase } from '../src/inicializar';
 
 const OPERACION = { query: 'query { productos(limit: 1) { id } }' };
+
+// El test pide productos: carga el catálogo en vez de depender de datos previos.
+beforeAll(async () => {
+  await inicializarBase();
+});
 
 describe('Falla 29: batching sin límite', () => {
   it('CA-1: un arreglo de 6 operaciones en un solo POST es rechazado', async () => {
