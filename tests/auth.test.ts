@@ -1,70 +1,92 @@
-import { test, before, describe } from 'node:test';
+import './node-test-bootstrap';
+import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import bcrypt from 'bcryptjs';
+import * as db from '../src/db';
 import {
-  agente,
+  anonimo,
+  CLAVE_TEST,
+  codigoError,
+  crearSesion,
+  graphql,
   prepararBase,
-  login,
-  crearUsuarioDePrueba,
-  postConToken,
-} from './helpers-rest';
+} from './helpers';
 
-/**
- * Tests de autenticación.
- *
- * NO dependen de las contraseñas de la carga inicial: cada usuario de prueba
- * se crea con una contraseña conocida. Así el grupo puede cambiar (o
- * strengthen) las credenciales de ejemplo sin romper la suite.
- */
+const LOGIN = 'mutation Login($usuario: String!, $contrasena: String!) { login(usuario: $usuario, contrasena: $contrasena) { usuario rol } }';
+const YO = 'query Yo { yo { usuario rol } }';
+const LOGOUT = 'mutation Logout { logout }';
 
-describe('Autenticación', () => {
-  before(async () => {
-    await prepararBase();
+async function guardarUsuario(usuario: string, rol: string): Promise<void> {
+  const password = await bcrypt.hash(CLAVE_TEST, 4);
+  await db.query(
+    `INSERT INTO usuarios (username, password, rol, nombre)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (username)
+     DO UPDATE SET password = EXCLUDED.password, rol = EXCLUDED.rol`,
+    [usuario, password, rol, 'Usuario funcional'],
+  );
+}
+
+before(async () => {
+  await prepararBase();
+});
+
+describe('Autenticación GraphQL', () => {
+  test('login válido devuelve la sesión', async () => {
+    const sesion = await crearSesion('admin');
+    const yo = await graphql(sesion, YO);
+
+    assert.equal(codigoError(yo), undefined);
+    assert.equal(yo.body.data.yo.usuario, 'graphql_admin');
+    assert.equal(yo.body.data.yo.rol, 'ADMIN');
   });
 
-  test('el login con credenciales válidas devuelve la sesión', async () => {
-    await crearUsuarioDePrueba('func_admin', 'Clave_Funcional_2024!', 'admin');
-    const res = await login(agente(), 'func_admin', 'Clave_Funcional_2024!');
+  test('yo devuelve el usuario de la sesión', async () => {
+    const sesion = await crearSesion('barista');
+    const respuesta = await graphql(sesion, YO);
 
-    assert.equal(res.status, 200);
-    assert.equal(res.body.usuario.username, 'func_admin');
-    assert.equal(res.body.usuario.rol, 'admin');
+    assert.equal(codigoError(respuesta), undefined);
+    assert.deepEqual(respuesta.body.data.yo, {
+      usuario: 'graphql_barista',
+      rol: 'BARISTA',
+    });
   });
 
-  test('GET /api/auth/yo devuelve el usuario de la sesión', async () => {
-    await crearUsuarioDePrueba('func_barista', 'Clave_Funcional_2024!', 'barista');
+  test('una contraseña incorrecta devuelve UNAUTHENTICATED', async () => {
+    await guardarUsuario('func_mal', 'barista');
+    const respuesta = await graphql(anonimo(), LOGIN, {
+      usuario: 'func_mal',
+      contrasena: 'contraseña-equivocada',
+    });
 
-    const http = agente();
-    await login(http, 'func_barista', 'Clave_Funcional_2024!');
-
-    const res = await http.get('/api/auth/yo');
-    assert.equal(res.status, 200);
-    assert.equal(res.body.usuario.username, 'func_barista');
-    assert.equal(res.body.usuario.rol, 'barista');
+    assert.equal(codigoError(respuesta), 'UNAUTHENTICATED');
   });
 
-  test('un password incorrecto es rechazado', async () => {
-    await crearUsuarioDePrueba('func_mal', 'Clave_Funcional_2024!', 'barista');
-    const res = await login(agente(), 'func_mal', 'contraseña-equivocada');
-    assert.equal(res.status, 401);
+  test('un usuario inexistente devuelve UNAUTHENTICATED', async () => {
+    const respuesta = await graphql(anonimo(), LOGIN, {
+      usuario: 'usuario-fantasma',
+      contrasena: 'loquesea',
+    });
+
+    assert.equal(codigoError(respuesta), 'UNAUTHENTICATED');
   });
 
-  test('un usuario inexistente es rechazado', async () => {
-    const res = await login(agente(), 'usuario-fantasma', 'loquesea');
-    assert.equal(res.status, 401);
+  test('yo devuelve null sin sesión', async () => {
+    const respuesta = await graphql(anonimo(), YO);
+
+    assert.equal(codigoError(respuesta), undefined);
+    assert.equal(respuesta.body.data.yo, null);
   });
 
-  test('sin sesión, /api/auth/yo responde 401', async () => {
-    const res = await agente().get('/api/auth/yo');
-    assert.equal(res.status, 401);
-  });
+  test('logout invalida la sesión del servidor', async () => {
+    const sesion = await crearSesion('mozo');
+    const salida = await graphql(sesion, LOGOUT);
 
-  test('el logout responde 200', async () => {
-    await crearUsuarioDePrueba('func_logout', 'Clave_Funcional_2024!', 'mozo');
+    assert.equal(codigoError(salida), undefined);
+    assert.equal(salida.body.data.logout, true);
 
-    const http = agente();
-    await login(http, 'func_logout', 'Clave_Funcional_2024!');
-
-    const res = await postConToken(http, '/api/auth/logout', {});
-    assert.equal(res.status, 200);
+    const despues = await sesion.agente.post('/graphql').send({ query: YO });
+    assert.equal(codigoError(despues), undefined);
+    assert.equal(despues.body.data.yo, null);
   });
 });

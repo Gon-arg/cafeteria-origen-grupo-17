@@ -1,90 +1,90 @@
-import { test, before, describe } from 'node:test';
+import './node-test-bootstrap';
+import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agente, prepararBase, postConToken, productoPorNombre } from './helpers-rest';
+import request from 'supertest';
+import { app, anonimo, codigoError, crearSesion, graphql, prepararBase, productoPorNombre } from './helpers';
 
-describe('Reportes', () => {
-  before(async () => {
-    await prepararBase();
-  });
+const REPORTE = 'query ReportePorOrigen($desde: String, $hasta: String) { reportePorOrigen(desde: $desde, hasta: $hasta) { origen unidades facturado } }';
+const CREAR_PEDIDO = 'mutation CrearPedido($input: NuevoPedidoInput!) { crearPedido(input: $input) { id total } }';
+type Fila = { origen: string; unidades: number; facturado: number };
 
-  test('GET /api/reportes/facturacion devuelve el total facturado', async () => {
-    const res = await agente().get('/api/reportes/facturacion');
-    assert.equal(res.status, 200);
-    assert.equal(typeof Number(res.body.facturado), 'number');
-    assert.equal(typeof Number(res.body.pedidos), 'number');
+async function filasReporte(): Promise<Fila[]> {
+  const admin = await crearSesion('admin');
+  const respuesta = await graphql(admin, REPORTE);
+  assert.equal(codigoError(respuesta), undefined);
+  return respuesta.body.data.reportePorOrigen as Fila[];
+}
+
+before(async () => {
+  await prepararBase();
+});
+
+describe('Reportes GraphQL', () => {
+  test('reportePorOrigen devuelve totales numéricos', async () => {
+    const filas = await filasReporte();
+    const facturado = filas.reduce((total, fila) => total + fila.facturado, 0);
+    const unidades = filas.reduce((total, fila) => total + fila.unidades, 0);
+
+    assert.ok(Number.isInteger(facturado));
+    assert.ok(Number.isInteger(unidades));
+    assert.ok(filas.every((fila) => typeof fila.origen === 'string'));
   });
 
   test('la facturación crece al crear un pedido', async () => {
-    const brasil = await productoPorNombre('Espresso Pocillo Brasil'); // $5020
-    const antes = await agente().get('/api/reportes/facturacion');
-
-    const pedido = await postConToken(agente(), '/api/pedidos', {
-      mesa: '9',
-      cliente: 'Test',
-      items: [{ productoId: brasil.id, cantidad: 2 }],
+    const producto = await productoPorNombre('Espresso Pocillo Brasil');
+    const antes = await filasReporte();
+    const admin = await crearSesion('admin');
+    const pedido = await graphql(anonimo(), CREAR_PEDIDO, {
+      input: { items: [{ productoId: producto.id, cantidad: 2 }] },
     });
 
-    assert.equal(pedido.status, 201, `el pedido no se creó (status ${pedido.status})`);
-    assert.equal(
-      Number(pedido.body.total),
-      5020 * 2,
-      `el total del pedido está mal calculado (${pedido.body.total})`
-    );
+    assert.equal(codigoError(pedido), undefined);
+    assert.equal(pedido.body.data.crearPedido.total, producto.precio * 2);
 
-    const despues = await agente().get('/api/reportes/facturacion');
-    const antesTotal = Number(antes.body.facturado);
-    const despuesTotal = Number(despues.body.facturado);
-
-    // Si la base tiene algún pedido corrupto (total `NaN`, typicalo de haber
-    // explotado la validación a mano antes de corregirla), cualquier `SUM`
-    // devuelve `NaN` y la comparación no tiene sentido. En ese caso el pedido
-    // que este test acaba de crear ya quedó verificado arriba.
-    // Para limpiar la base: `docker compose down -v && docker compose up -d`.
-    if (!Number.isFinite(antesTotal) || !Number.isFinite(despuesTotal)) return;
-
-    assert.ok(
-      despuesTotal >= antesTotal + 5020 * 2,
-      'la facturación no puede bajar al crear un pedido'
-    );
+    const despues = await graphql(admin, REPORTE);
+    assert.equal(codigoError(despues), undefined);
+    const filas = despues.body.data.reportePorOrigen as Fila[];
+    const brasilAntes = antes.find((fila) => fila.origen === 'Brasil')?.facturado ?? 0;
+    const brasilDespues = filas.find((fila) => fila.origen === 'Brasil')?.facturado ?? 0;
+    assert.ok(brasilDespues >= brasilAntes + producto.precio * 2);
   });
 
-  test('GET /api/reportes/cantidad-vendida agrupa por tipo', async () => {
-    const res = await agente().get('/api/reportes/cantidad-vendida');
-    assert.equal(res.status, 200);
-    assert.equal(typeof res.body.cantidadVendida, 'object');
+  test('el reporte agrupa unidades y facturación por origen', async () => {
+    const filas = await filasReporte();
+    const origenes = ['Brasil', 'Colombia', 'Etiopía'];
+
+    assert.ok(filas.every((fila) => origenes.includes(fila.origen)));
+    assert.equal(new Set(filas.map((fila) => fila.origen)).size, filas.length);
+    assert.ok(filas.every((fila) => Number.isInteger(fila.unidades) && Number.isInteger(fila.facturado)));
   });
 
-  test('GET /api/reportes/mas-vendido devuelve el producto más vendido', async () => {
-    const res = await agente().get('/api/reportes/mas-vendido');
-    assert.equal(res.status, 200);
-    if (res.body.producto) {
-      assert.ok(res.body.producto.nombre);
-      assert.ok(Number(res.body.producto.unidades) >= 0);
-    }
-  });
+  test('el reporte incluye el origen Brasil tras una venta', async () => {
+    const producto = await productoPorNombre('Espresso Pocillo Brasil');
+    const pedido = await graphql(anonimo(), CREAR_PEDIDO, {
+      input: { items: [{ productoId: producto.id, cantidad: 1 }] },
+    });
+    assert.equal(codigoError(pedido), undefined);
 
-  test('GET /api/reportes/ventas-por-variedad filtra por origen', async () => {
-    const res = await agente().get('/api/reportes/ventas-por-variedad?variedad=Brasil');
-    assert.equal(res.status, 200);
-    assert.ok(Array.isArray(res.body.ventas));
+    const filas = await filasReporte();
+    assert.ok(filas.some((fila) => fila.origen === 'Brasil'));
   });
 });
 
-describe('Sitio web', () => {
+describe('Superficie HTTP que sigue en REST', () => {
   test('la página principal se sirve', async () => {
-    const res = await agente().get('/');
-    assert.equal(res.status, 200);
-    assert.ok(res.text.includes('Origen'));
+    const respuesta = await request(app).get('/');
+    assert.equal(respuesta.status, 200);
+    assert.ok(respuesta.text.includes('Origen'));
   });
 
   test('el panel de administración se sirve', async () => {
-    const res = await agente().get('/admin.html');
-    assert.equal(res.status, 200);
+    const respuesta = await request(app).get('/admin.html');
+    assert.equal(respuesta.status, 200);
   });
 
   test('GET /api/salud responde ok', async () => {
-    const res = await agente().get('/api/salud');
-    assert.equal(res.status, 200);
-    assert.equal(res.body.ok, true);
+    const respuesta = await request(app).get('/api/salud');
+    assert.equal(respuesta.status, 200);
+    assert.equal(respuesta.body.ok, true);
   });
 });
