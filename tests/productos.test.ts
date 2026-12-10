@@ -1,23 +1,28 @@
-import { test, before, describe } from 'node:test';
+import './node-test-bootstrap';
+import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agente, prepararBase, productoPorNombre } from './helpers-rest';
-import type { ProductoConPrecio } from '../src/tipos';
+import { anonimo, codigoError, graphql, prepararBase, productoPorNombre } from './helpers';
 
-describe('Catálogo de productos', () => {
-  before(async () => {
-    await prepararBase();
+const PRODUCTOS = 'query Productos { productos(limit: 100) { id tipo nombre tamanio gramosCafe variedad { nombre descripcion } precio } }';
+const PRODUCTOS_TIPO = 'query ProductosPorTipo($tipo: TipoProducto!) { productos(filtro: { tipo: $tipo }, limit: 100) { tipo nombre } }';
+const PRODUCTOS_ORIGEN = 'query ProductosPorOrigen($origen: String!) { productos(filtro: { origen: $origen }, limit: 100) { nombre variedad { nombre } } }';
+const PRODUCTO = 'query Producto($id: ID!) { producto(id: $id) { id tipo nombre precio } }';
+
+before(async () => {
+  await prepararBase();
+});
+
+describe('Catálogo GraphQL', () => {
+  test('productos devuelve el catálogo completo', async () => {
+    const respuesta = await graphql(anonimo(), PRODUCTOS);
+
+    assert.equal(codigoError(respuesta), undefined);
+    assert.equal(respuesta.body.data.productos.length, 20);
   });
 
-  test('GET /api/productos devuelve el catálogo completo', async () => {
-    const res = await agente().get('/api/productos');
-    assert.equal(res.status, 200);
-    assert.ok(Array.isArray(res.body.productos));
-    assert.equal(res.body.productos.length, 20, 'el catálogo tiene 20 productos');
-  });
-
-  test('el catálogo incluye café de los tres orígenes y pastelería', async () => {
-    const res = await agente().get('/api/productos');
-    const nombres = res.body.productos.map((p: ProductoConPrecio) => p.nombre);
+  test('el catálogo incluye los orígenes y la pastelería', async () => {
+    const respuesta = await graphql(anonimo(), PRODUCTOS);
+    const nombres = (respuesta.body.data.productos as Array<{ nombre: string }>).map((p) => p.nombre);
 
     assert.ok(nombres.includes('Espresso Pocillo Colombia'));
     assert.ok(nombres.includes('Filtrado Taza grande Etiopía'));
@@ -25,58 +30,65 @@ describe('Catálogo de productos', () => {
     assert.ok(nombres.includes('Porción de torta selva negra'));
   });
 
-  test('GET /api/productos?tipo=espresso devuelve los 9 espressos', async () => {
-    const res = await agente().get('/api/productos?tipo=espresso');
-    assert.equal(res.status, 200);
-    assert.equal(res.body.productos.length, 9);
-    assert.ok(res.body.productos.every((p: ProductoConPrecio) => p.tipo === 'espresso'));
+  test('filtra los 9 espressos por el enum EXPRESO', async () => {
+    const respuesta = await graphql(anonimo(), PRODUCTOS_TIPO, { tipo: 'EXPRESO' });
+
+    assert.equal(codigoError(respuesta), undefined);
+    assert.equal(respuesta.body.data.productos.length, 9);
+    assert.ok(respuesta.body.data.productos.every((p: { tipo: string }) => p.tipo === 'EXPRESO'));
   });
 
-  test('GET /api/productos?tipo=pasteleria devuelve 2 productos', async () => {
-    const res = await agente().get('/api/productos?tipo=pasteleria');
-    assert.equal(res.status, 200);
-    assert.equal(res.body.productos.length, 2);
+  test('filtra los 2 productos de pastelería', async () => {
+    const respuesta = await graphql(anonimo(), PRODUCTOS_TIPO, { tipo: 'PASTELERIA' });
+
+    assert.equal(codigoError(respuesta), undefined);
+    assert.equal(respuesta.body.data.productos.length, 2);
   });
 
-  test('GET /api/productos?variedad=Colombia filtra por origen', async () => {
-    const res = await agente().get('/api/productos?variedad=Colombia');
-    assert.equal(res.status, 200);
-    assert.equal(res.body.productos.length, 6, '3 tamaños de espresso + 3 de filtrado');
-    assert.ok(res.body.productos.every((p: ProductoConPrecio) => p.variedad === 'Colombia'));
+  test('filtra por origen', async () => {
+    const respuesta = await graphql(anonimo(), PRODUCTOS_ORIGEN, { origen: 'Colombia' });
+
+    assert.equal(codigoError(respuesta), undefined);
+    assert.equal(respuesta.body.data.productos.length, 6);
+    assert.ok(respuesta.body.data.productos.every((p: { variedad: { nombre: string } }) => p.variedad.nombre === 'Colombia'));
   });
 
-  test('el precio final se calcula como costo del café + precio base', async () => {
-    const res = await agente().get('/api/productos');
-    const producto = res.body.productos.find((p: ProductoConPrecio) => p.nombre === 'Espresso Pocillo Brasil');
-
-    // 18 g x $140 + $2500 de precio base
-    assert.equal(Number(producto.precio), 5020);
-  });
-
-  test('los precios del parcial se respetan en todo el catálogo', async () => {
-    const res = await agente().get('/api/productos');
-    const porNombre: Record<string, number> = {};
-    res.body.productos.forEach((p: ProductoConPrecio) => { porNombre[p.nombre] = Number(p.precio); });
-
-    assert.equal(porNombre['Espresso Pocillo Brasil'], 5020);
-    assert.equal(porNombre['Espresso Taza grande Etiopía'], 11140);
-    assert.equal(porNombre['Filtrado Pocillo Brasil'], 4040);
-    assert.equal(porNombre['Filtrado Taza grande Etiopía'], 9200);
-    assert.equal(porNombre['Muffin de chocolate'], 2500);
-    assert.equal(porNombre['Porción de torta selva negra'], 4200);
-  });
-
-  test('GET /api/productos/:id devuelve un producto', async () => {
+  test('precio incluye el costo del café y el precio base', async () => {
     const brasil = await productoPorNombre('Espresso Pocillo Brasil');
-
-    const res = await agente().get(`/api/productos/${brasil.id}`);
-    assert.equal(res.status, 200);
-    assert.equal(res.body.id, brasil.id);
-    assert.equal(res.body.tipo, 'espresso');
+    assert.equal(brasil.precio, 5020);
   });
 
-  test('GET /api/productos/:id inexistente devuelve 404', async () => {
-    const res = await agente().get('/api/productos/99999');
-    assert.equal(res.status, 404);
+  test('respeta los precios establecidos para los productos del parcial', async () => {
+    const respuesta = await graphql(anonimo(), PRODUCTOS);
+    const precios = Object.fromEntries(
+      (respuesta.body.data.productos as Array<{ nombre: string; precio: number }>).map((p) => [p.nombre, p.precio]),
+    ) as Record<string, number>;
+
+    assert.equal(precios['Espresso Pocillo Brasil'], 5020);
+    assert.equal(precios['Espresso Taza grande Etiopía'], 11140);
+    assert.equal(precios['Filtrado Pocillo Brasil'], 4040);
+    assert.equal(precios['Filtrado Taza grande Etiopía'], 9200);
+    assert.equal(precios['Muffin de chocolate'], 2500);
+    assert.equal(precios['Porción de torta selva negra'], 4200);
+  });
+
+  test('producto(id) devuelve el producto pedido', async () => {
+    const brasil = await productoPorNombre('Espresso Pocillo Brasil');
+    const respuesta = await graphql(anonimo(), PRODUCTO, { id: brasil.id });
+
+    assert.equal(codigoError(respuesta), undefined);
+    assert.deepEqual(respuesta.body.data.producto, {
+      id: brasil.id,
+      tipo: 'EXPRESO',
+      nombre: 'Espresso Pocillo Brasil',
+      precio: 5020,
+    });
+  });
+
+  test('producto(id) inexistente devuelve null según el esquema', async () => {
+    const respuesta = await graphql(anonimo(), PRODUCTO, { id: '99999' });
+
+    assert.equal(codigoError(respuesta), undefined);
+    assert.equal(respuesta.body.data.producto, null);
   });
 });

@@ -1,76 +1,64 @@
-/**
- * =============================================================================
- * BATERÍA DE TESTS DE SEGURIDAD — login (archivo aislado)
- * =============================================================================
- *
- * Estos tests provocan LOGINS FALLIDOS a propósito (para intentar el bypass
- * por SQL y para comparar los mensajes de error). Por eso van en su propio
- * archivo: el rate limiting cuenta los intentos fallidos y, si compartieran
- * proceso con el resto de la suite, el bloqueo terminaría impediendo los
- * logins de los demás tests y los resultados serían inconsistentes.
- *
- * node --test ejecuta cada archivo en un proceso separado, así que este
- * archivo tiene su propio estado de rate limiting.
- * =============================================================================
- */
-
-import { test, before, after, describe } from 'node:test';
+import './node-test-bootstrap';
+import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import request from 'supertest';
+import bcrypt from 'bcryptjs';
+import * as db from '../src/db';
+import { anonimo, CLAVE_TEST, codigoError, graphql, prepararBase } from './helpers';
 
-import {
-  app,
-  agente,
-  prepararBase,
-  login,
-  crearUsuarioDePrueba,
-  limpiarDatosDePrueba,
-} from './helpers-rest';
+const LOGIN = 'mutation Login($usuario: String!, $contrasena: String!) { login(usuario: $usuario, contrasena: $contrasena) { usuario rol } }';
+const YO = 'query Yo { yo { usuario rol } }';
 
-describe('Seguridad · Login', () => {
-  before(async () => {
-    await prepararBase();
+async function crearUsuario(usuario: string): Promise<void> {
+  const password = await bcrypt.hash(CLAVE_TEST, 4);
+  await db.query(
+    `INSERT INTO usuarios (username, password, rol, nombre)
+     VALUES ($1, $2, 'barista', 'Usuario seguridad login')
+     ON CONFLICT (username)
+     DO UPDATE SET password = EXCLUDED.password, rol = EXCLUDED.rol`,
+    [usuario, password],
+  );
+}
+
+before(async () => {
+  await prepararBase();
+});
+
+describe('Seguridad GraphQL · Login', () => {
+  test('los mensajes de login son genéricos y no permiten enumerar usuarios', async () => {
+    await crearUsuario('sec_enum');
+
+    const inexistente = await graphql(anonimo(), LOGIN, {
+      usuario: 'usuario-que-no-existe-xyz',
+      contrasena: 'x',
+    });
+    const incorrecta = await graphql(anonimo(), LOGIN, {
+      usuario: 'sec_enum',
+      contrasena: 'contraseña-equivocada',
+    });
+
+    assert.equal(codigoError(inexistente), 'UNAUTHENTICATED');
+    assert.equal(codigoError(incorrecta), 'UNAUTHENTICATED');
+    assert.equal(inexistente.body.errors[0].message, incorrecta.body.errors[0].message);
   });
 
-  after(async () => {
-    // Borra los usuarios de prueba para no dejar basura en la base.
-    await limpiarDatosDePrueba();
+  test('el login rechaza un payload SQL y no crea una sesión', async () => {
+    const sesion = anonimo();
+    const respuesta = await graphql(sesion, LOGIN, {
+      usuario: "' OR 1=1 --",
+      contrasena: 'cualquiera',
+    });
+
+    assert.equal(codigoError(respuesta), 'UNAUTHENTICATED');
+    const yo = await graphql(sesion, YO);
+    assert.equal(yo.body.data.yo, null);
   });
 
-  test('los mensajes de login son genéricos (sin enumeración de usuarios)', async () => {
-    await crearUsuarioDePrueba('sec_enum', 'Sec_Clave_2024!', 'barista');
+  test('el login rechaza el payload que comenta la contraseña', async () => {
+    const respuesta = await graphql(anonimo(), LOGIN, {
+      usuario: "admin'--",
+      contrasena: 'cualquiera',
+    });
 
-    const inexistente = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'usuario-que-no-existe-xyz', password: 'x' });
-    const contraseñaIncorrecta = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'sec_enum', password: 'contraseña-equivocada' });
-
-    assert.equal(
-      inexistente.body.error,
-      contraseñaIncorrecta.body.error,
-      `Los mensajes distinguen entre "usuario inexistente" (${inexistente.body.error}) y ` +
-        `"contraseña incorrecta" (${contraseñaIncorrecta.body.error}): permite enumerar usuarios.`
-    );
-  });
-
-  test('el login NO acepta el bypass con payload SQL', async () => {
-    const http = agente();
-    const res = await login(http, "' OR 1=1 --", 'cualquiera');
-
-    assert.notEqual(
-      res.status,
-      200,
-      'El login devolvió 200 con el payload "\' OR 1=1 --": la inyección SQL del login sigue abierta (servicios/usuarios.service.ts).'
-    );
-
-    const yo = await http.get('/api/auth/yo');
-    assert.notEqual(yo.status, 200, 'Quedó una sesión abierta tras un login inyectado.');
-  });
-
-  test('el login NO acepta el payload que comenta la contraseña', async () => {
-    const res = await login(agente(), "admin'--", 'cualquiera');
-    assert.notEqual(res.status, 200, 'El login aceptó "admin\'--" sin contraseña válida.');
+    assert.equal(codigoError(respuesta), 'UNAUTHENTICATED');
   });
 });
