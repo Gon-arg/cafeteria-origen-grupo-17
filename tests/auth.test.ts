@@ -6,7 +6,7 @@ import {
   login,
   crearUsuarioDePrueba,
   postConToken,
-} from './helpers';
+} from './helpers-rest';
 
 /**
  * Tests de autenticación.
