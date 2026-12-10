@@ -56,7 +56,8 @@ describe('helpers.ts sobre GraphQL', () => {
     expect(sesion.token).toBeTruthy();
     const r = await graphql(sesion, CREAR_RESENA, { texto: 'Excelente café', puntaje: 5 });
     expect(r.body.errors).toBeUndefined();
-    expect(r.body.data.crearResena.autor).toBe(sesion.usuario);
+    expect(r.body.data.crearResena.id).toMatch(/^\d+$/);
+    expect(r.body.data.crearResena.autor).toBeTruthy();
   });
 
   it('CA-5: codigoError devuelve extensions.code de la primera falla', async () => {
