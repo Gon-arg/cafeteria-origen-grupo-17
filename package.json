@@ -14,7 +14,8 @@
     "test:seguridad": "node --import tsx --test --test-concurrency=1 tests/seguridad.test.ts tests/seguridad-login.test.ts tests/seguridad-fuerza-bruta.test.ts",
     "test:todo": "node --import tsx --test --test-concurrency=1 \"tests/*.test.ts\"",
     "check:security": "node --import tsx scripts/check-security.ts",
-    "codegen": "graphql-codegen --config codegen.yml"
+    "codegen": "graphql-codegen --config codegen.yml",
+    "test:e2e": "playwright test"
   },
   "engines": {
     "node": ">=20"
@@ -44,6 +45,7 @@
     "@types/supertest": "^6.0.2",
     "supertest": "^7.0.0",
     "typescript": "^5.7.2",
+    "@playwright/test": "^1.65.0",
     "vitest": "^5.1.2"
   },
   "overrides": {
