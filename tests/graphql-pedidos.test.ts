@@ -1,70 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import bcrypt from 'bcryptjs';
-import app from '../src/app';
+import { app, crearSesion, graphql } from './helpers';
 import { inicializarBase } from '../src/inicializar';
 import * as db from '../src/db';
-
-type RolPrueba = 'admin' | 'barista' | 'mozo' | 'cliente';
-
-const PASSWORD_PRUEBA = 'Clave_GraphQL_2026!';
-
-async function crearSesionDePrueba(rol: RolPrueba) {
-  const username = `graphql_${rol}`;
-
-  const muestra = await db.query<{ password: string }>(
-    "SELECT password FROM usuarios WHERE password LIKE '$2%' LIMIT 1",
-  );
-
-  const password = muestra.rows.length > 0
-    ? await bcrypt.hash(PASSWORD_PRUEBA, 12)
-    : PASSWORD_PRUEBA;
-
-  await db.query(
-    `INSERT INTO usuarios (username, password, rol, nombre)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (username)
-     DO UPDATE SET password = EXCLUDED.password, rol = EXCLUDED.rol`,
-    [username, password, rol, 'Usuario GraphQL'],
-  );
-
-  const agente = request.agent(app);
-
-  const login = await agente.post('/api/auth/login').send({
-    username,
-    password: PASSWORD_PRUEBA,
-  });
-
-  if (login.status !== 200) {
-    throw new Error(`No se pudo iniciar sesión con el rol ${rol}`);
-  }
-
-  const csrf = await agente.get('/api/csrf-token');
-
-  if (csrf.status !== 200) {
-    throw new Error(`No se pudo obtener el token CSRF para ${rol}`);
-  }
-
-  return {
-    agente,
-    token: csrf.body.token as string,
-  };
-}
-
-async function graphqlAutenticado(
-  sesion: Awaited<ReturnType<typeof crearSesionDePrueba>>,
-  query: string,
-  variables?: Record<string, unknown>,
-) {
-  return sesion.agente
-    .post('/graphql')
-    .set('X-CSRF-Token', sesion.token)
-    .send({
-      query,
-      variables,
-      _csrf: sesion.token,
-    });
-}
 
 async function crearPedidoDePrueba(): Promise<string> {
   const resultado = await db.query<{ id: number }>(
@@ -173,9 +111,9 @@ describe('GraphQL - Pedidos', () => {
   });
 
   it('devuelve null cuando el pedido no existe', async () => {
-    const sesion = await crearSesionDePrueba('admin');
+    const sesion = await crearSesion('admin');
 
-    const respuesta = await graphqlAutenticado(
+    const respuesta = await graphql(
       sesion,
       `query { pedido(id: "999999") { id } }`,
     );
@@ -230,9 +168,9 @@ describe('GraphQL - Pedidos', () => {
 
   it('CA-10 (falla 30): un CLIENTE no puede listar los pedidos de la mesa', async () => {
     const pedidoId = await crearPedidoConMesa();
-    const sesion = await crearSesionDePrueba('cliente');
+    const sesion = await crearSesion('cliente');
 
-    const respuesta = await graphqlAutenticado(
+    const respuesta = await graphql(
       sesion,
       `query { pedido(id: "${pedidoId}") { mesa { pedidos { id } } } }`,
     );
@@ -331,9 +269,9 @@ describe('GraphQL - Pedidos', () => {
   it.each(['admin', 'barista', 'mozo'] as const)(
     'permite que %s consulte la cola',
     async (rol) => {
-      const sesion = await crearSesionDePrueba(rol);
+      const sesion = await crearSesion(rol);
 
-      const respuesta = await graphqlAutenticado(
+      const respuesta = await graphql(
         sesion,
         `query { pedidos { id } }`,
       );
@@ -345,9 +283,9 @@ describe('GraphQL - Pedidos', () => {
   );
 
   it('rechaza que CLIENTE consulte la cola', async () => {
-    const sesion = await crearSesionDePrueba('cliente');
+    const sesion = await crearSesion('cliente');
 
-    const respuesta = await graphqlAutenticado(
+    const respuesta = await graphql(
       sesion,
       `query { pedidos { id } }`,
     );
@@ -360,9 +298,9 @@ describe('GraphQL - Pedidos', () => {
     'permite que %s cambie el estado de un pedido',
     async (rol) => {
       const pedidoId = await crearPedidoDePrueba();
-      const sesion = await crearSesionDePrueba(rol);
+      const sesion = await crearSesion(rol);
 
-      const respuesta = await graphqlAutenticado(
+      const respuesta = await graphql(
         sesion,
         `
           mutation CambiarEstado($id: ID!, $estado: EstadoPedido!) {
@@ -383,9 +321,9 @@ describe('GraphQL - Pedidos', () => {
 
   it('CA-6: rechaza que MOZO cambie el estado de un pedido con FORBIDDEN', async () => {
     const pedidoId = await crearPedidoDePrueba();
-    const sesion = await crearSesionDePrueba('mozo');
+    const sesion = await crearSesion('mozo');
 
-    const respuesta = await graphqlAutenticado(
+    const respuesta = await graphql(
       sesion,
       `
         mutation {
@@ -403,9 +341,9 @@ describe('GraphQL - Pedidos', () => {
 
   it('rechaza que CLIENTE cambie el estado de un pedido', async () => {
     const pedidoId = await crearPedidoDePrueba();
-    const sesion = await crearSesionDePrueba('cliente');
+    const sesion = await crearSesion('cliente');
 
-    const respuesta = await graphqlAutenticado(
+    const respuesta = await graphql(
       sesion,
       `
         mutation {
@@ -442,9 +380,9 @@ describe('GraphQL - Pedidos', () => {
 
   it('rechaza una transición de estado no permitida', async () => {
     const pedidoId = await crearPedidoDePrueba();
-    const sesion = await crearSesionDePrueba('barista');
+    const sesion = await crearSesion('barista');
 
-    const respuesta = await graphqlAutenticado(
+    const respuesta = await graphql(
       sesion,
       `
         mutation {
