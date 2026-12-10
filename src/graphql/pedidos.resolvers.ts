@@ -28,6 +28,21 @@ const ESTADOS_DB = {
   CANCELADO: 'cancelado',
 } as const;
 
+const TRANSICIONES_ESTADO: Record<string, readonly string[]> = {
+  abierto: ['preparando', 'cancelado'],
+  preparando: ['listo'],
+  listo: ['entregado'],
+  entregado: [],
+  cancelado: [],
+};
+
+export function puedeTransicionarEstado(
+  estadoActual: string,
+  nuevoEstado: string,
+): boolean {
+  return TRANSICIONES_ESTADO[estadoActual]?.includes(nuevoEstado) ?? false;
+}
+
 export const esquemaNuevoPedido = z.object({
   mesaId: z.number().int().positive().optional(),
   items: z
@@ -312,15 +327,7 @@ export const pedidosResolvers = {
         throw errorGraphQL('El pedido no existe', 'NOT_FOUND');
       }
 
-      const transiciones: Record<string, string[]> = {
-        abierto: ['preparando', 'cancelado'],
-        preparando: ['listo'],
-        listo: ['entregado'],
-        entregado: [],
-        cancelado: [],
-      };
-
-      if (!transiciones[pedido.estado]?.includes(nuevoEstado)) {
+      if (!puedeTransicionarEstado(pedido.estado, nuevoEstado)) {
         throw errorGraphQL(
           `No se puede cambiar el pedido de ${convertirEstado(pedido.estado)} a ${args.estado}`,
           'BAD_USER_INPUT',
