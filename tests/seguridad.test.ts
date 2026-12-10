@@ -43,7 +43,7 @@ import {
   cookieCruda,
   MARCA_PRUEBA,
   limpiarDatosDePrueba,
-} from './helpers';
+} from './helpers-rest';
 import type { Pedido, PedidoItem, ProductoConPrecio } from '../src/tipos';
 
 /** Cuerpo JSON de una petición. */

@@ -1,6 +1,6 @@
 import { test, before, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { agente, prepararBase, postConToken, patchConToken, productoPorNombre } from './helpers';
+import { agente, prepararBase, postConToken, patchConToken, productoPorNombre } from './helpers-rest';
 
 describe('Pedidos', () => {
   before(async () => {

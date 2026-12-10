@@ -25,7 +25,7 @@ import {
   login,
   crearUsuarioDePrueba,
   limpiarDatosDePrueba,
-} from './helpers';
+} from './helpers-rest';
 
 describe('Seguridad · Login', () => {
   before(async () => {

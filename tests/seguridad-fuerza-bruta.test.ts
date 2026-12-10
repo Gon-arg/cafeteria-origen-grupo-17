@@ -18,7 +18,7 @@ import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 
-import { app, prepararBase, crearUsuarioDePrueba, limpiarDatosDePrueba } from './helpers';
+import { app, prepararBase, crearUsuarioDePrueba, limpiarDatosDePrueba } from './helpers-rest';
 
 describe('Seguridad · Fuerza bruta', () => {
   before(async () => {
