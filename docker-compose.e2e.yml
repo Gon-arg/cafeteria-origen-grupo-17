@@ -1,0 +1,38 @@
+# =============================================================================
+# Entorno de prueba para los recorridos E2E (Playwright).
+#
+# Misma imagen que docker-compose.yml, pero:
+#  - NODE_ENV=test: habilita las mutaciones `resetear` y `sembrar`
+#    (src/graphql/entorno-test.ts), que no existen en producción.
+#  - Contenedores, red y puerto propios, para no tocar ni pisar el
+#    entorno de desarrollo mientras está levantado.
+#
+# Se usa siempre junto con docker-compose.yml y con un nombre de proyecto
+# propio, para que la base y la red queden completamente aparte
+# (ver los scripts "e2e:up" / "e2e:down" de package.json):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.e2e.yml \
+#     -p origen_e2e up -d --build
+# =============================================================================
+
+services:
+  db:
+    # docker-compose.yml fija container_name, así que hay que pisarlo:
+    # si no, Docker intenta crear "origen_db" de nuevo y choca con el
+    # contenedor de desarrollo si está corriendo.
+    container_name: origen_e2e_db
+
+  app:
+    container_name: origen_e2e_app
+    environment:
+      NODE_ENV: test
+      APP_PORT: "${APP_PORT:-8081}"
+    ports:
+      - "${APP_PORT:-8081}:3000"
+
+networks:
+  # Mismo motivo que los container_name: la red de docker-compose.yml tiene
+  # un nombre fijo (red_origen). Se renombra para que el proyecto de test
+  # no comparta red con el de desarrollo.
+  red_origen:
+    name: origen_e2e_red
