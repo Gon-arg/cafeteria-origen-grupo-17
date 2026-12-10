@@ -14,6 +14,8 @@
     "test:seguridad": "node --import tsx --test --test-concurrency=1 tests/seguridad.test.ts tests/seguridad-login.test.ts tests/seguridad-fuerza-bruta.test.ts",
     "test:todo": "node --import tsx --test --test-concurrency=1 \"tests/*.test.ts\"",
     "check:security": "node --import tsx scripts/check-security.ts",
+    "e2e:up": "docker compose -f docker-compose.yml -f docker-compose.e2e.yml -p origen_e2e up -d --build",
+    "e2e:down": "docker compose -f docker-compose.yml -f docker-compose.e2e.yml -p origen_e2e down -v",
     "codegen": "graphql-codegen --config codegen.yml",
     "test:e2e": "playwright test"
   },
