@@ -5,15 +5,13 @@ import config from './config';
 
 /** Conexión usada por las transacciones (BEGIN / COMMIT / ROLLBACK). */
 export interface Cliente {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  query<T extends QueryResultRow = any>(text: string, params?: unknown[]): Promise<QueryResult<T>>;
+  query<T extends QueryResultRow = QueryResultRow>(text: string, params?: unknown[]): Promise<QueryResult<T>>;
   release(): void;
 }
 
 /** Lo mínimo del pool que usa la aplicación (lo cumplen pg y la base en memoria). */
 export interface PoolBase {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  query<T extends QueryResultRow = any>(text: string, params?: unknown[]): Promise<QueryResult<T>>;
+  query<T extends QueryResultRow = QueryResultRow>(text: string, params?: unknown[]): Promise<QueryResult<T>>;
   connect(): Promise<Cliente>;
   end(): Promise<void>;
 }
@@ -94,8 +92,7 @@ export const pool: PoolBase =
  *
  * El tipo `T` describe la forma de cada fila: `db.query<Producto>(...)`.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function query<T extends QueryResultRow = any>(
+export async function query<T extends QueryResultRow = QueryResultRow>(
   text: string,
   params: unknown[] = []
 ): Promise<QueryResult<T>> {
