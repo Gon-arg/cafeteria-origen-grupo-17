@@ -5,9 +5,8 @@ está migrando de REST a GraphQL: el sitio y los paneles consumen principalmente
 `POST /graphql`, con las correcciones de seguridad del TP4 y defensas para los
 riesgos propios de GraphQL (fallas 25 a 32).
 
-**Estado de esta etapa:** las rutas REST heredadas siguen montadas mientras se
-termina de migrar la batería de pruebas. La limpieza de esas rutas corresponde
-a la tarea 8 y se hará después de migrar y mergear los tests.
+**Estado:** la migración está completa. Toda la API vive en `POST /graphql`; solo
+se conservan tres rutas REST (ver la sección 6).
 
 **Grupo 17.** Documentos del trabajo:
 
@@ -66,49 +65,63 @@ contraseñas están definidas en ese archivo.
 
 ## 2. Tests
 
-Las suites se pueden ejecutar desde el host sin Docker. Sí necesitan un
-PostgreSQL accesible: varios tests conectan a la app y resetean/siembran datos.
-Usá una base descartable dedicada a tests; nunca apuntes a una base de desarrollo
-o con datos que quieras conservar. Node y Vitest ponen `NODE_ENV=test` para las
-suites correspondientes.
+### Sin Docker ni PostgreSQL
 
-En PowerShell, ajustá estos valores a tu PostgreSQL local antes de correr tests:
+```bash
+npm test                # Vitest sobre PostgreSQL en memoria (PGlite): unitarios, resolvers, integración HTTP y front
+npm run typecheck       # TypeScript estricto
+npm run check:security  # análisis estático; no ejecuta nada del servidor
+npm run test:seguridad:graphql  # fallas 25 a 32 (Vitest, en memoria)
+```
+
+### Con PostgreSQL real
+
+`npm run test:seguridad:tp4` (fallas 1 a 24, con `node:test`) y `npm run test:funcional`
+se conectan a un PostgreSQL de verdad y resetean sus datos, así que hay que usar
+una base descartable. Una forma rápida es levantar una con Docker, con los mismos
+scripts de inicio del proyecto:
 
 ```powershell
+docker run -d --name origen_test_db -p 5433:5432 `
+  -e POSTGRES_DB=origen -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=Test_Pass_2026 `
+  -v "${PWD}/docker/initdb:/docker-entrypoint-initdb.d:ro" `
+  postgres:16-alpine
+
 $env:NODE_ENV = "test"
 $env:DB_HOST = "localhost"
-$env:DB_PORT = "5432"
-$env:DB_NAME = "origen_test"
+$env:DB_PORT = "5433"
+$env:DB_NAME = "origen"
 $env:DB_USER = "origen_app"
-$env:DB_PASSWORD = "tu contraseña local"
+$env:DB_PASSWORD = "origen_app_2024"
 ```
 
 ```bash
-npm run test:graphql    # Vitest: resolvers, integración y unitarios
-npm test                # pruebas funcionales con node:test
-npm run test:seguridad  # batería de seguridad con node:test
-npm run check:security  # análisis estático; no necesita PostgreSQL
-npm run typecheck       # comprobación de TypeScript; no necesita PostgreSQL
+npm run test:seguridad  # batería completa: fallas 1 a 24 (node:test) + fallas 25 a 32 (Vitest)
+npm run test:funcional  # tests funcionales migrados a GraphQL, con node:test
 ```
 
-Playwright sí usa Docker para levantar una app y una base E2E aisladas:
+Al terminar: `docker rm -f origen_test_db`.
+
+### E2E con Playwright
+
+Usan Docker para levantar la app y una base aisladas (proyecto `origen_e2e`, puerto 8081):
 
 ```bash
+npx playwright install chromium   # una sola vez
 npm run e2e:up
 npm run test:e2e
-npm run e2e:down        # también borra el volumen descartable de E2E
+npm run e2e:down                  # también borra el volumen de la base E2E
 ```
 
 | Nivel | Herramienta | Qué cubre |
 |---|---|---|
-| Unitarios | Vitest | Validaciones, helper de rol, `formatError` y límites de seguridad |
-| Resolvers e integración | Vitest + Apollo/Supertest | Queries y mutaciones, sesión, CSRF y respuestas HTTP |
-| Front | Vitest | Operaciones del cliente GraphQL y módulos del sitio/panel/barra |
-| Seguridad | `npm run test:seguridad` y `check:security` | Baterías dinámicas y reglas estáticas |
-| Navegador | Playwright + Docker | Recorrido de pedido de cliente y atención de barista |
+| Unitarios | Vitest | Validaciones (Zod), transiciones de estado, helper de rol, `formatError` y límites de seguridad |
+| Resolvers e integración | Vitest + Apollo/Supertest | Queries y mutaciones, sesión, CSRF, batching, tamaño del body y conteo de consultas SQL (N+1) |
+| Front | Vitest | Operaciones del cliente GraphQL y módulos del sitio, el panel y la barra |
+| Seguridad | `npm run test:seguridad` y `check:security` | Fallas 1 a 32: `node:test` (1 a 24) y Vitest (25 a 32), más reglas estáticas |
+| Navegador | Playwright + Docker | Un cliente arma y envía un pedido; la barista lo ve en la cola y lo pasa a preparación y a listo |
 
-El historial de implementación mantiene el orden **test en rojo → código en
-verde** cuando se trabaja con TDD.
+El historial mantiene el orden **test en rojo → código en verde** en cada funcionalidad.
 
 ## 3. El esquema GraphQL
 
