@@ -6,6 +6,7 @@ import * as reportes from '../services/reportes.service';
 import * as usuarios from '../services/usuarios.service';
 import type { Rol } from '../tipos';
 import type { GraphQLContext } from './contexto';
+import type { Resolvers } from './generated';
 import { exigirRol } from './seguridad';
 
 const ROLES_GRAPHQL = {
@@ -170,4 +171,4 @@ export const adminResolvers = {
       return conexion.hacerPing(entrada.data);
     },
   },
-};
+} satisfies Pick<Resolvers, 'Query' | 'Mutation'>;

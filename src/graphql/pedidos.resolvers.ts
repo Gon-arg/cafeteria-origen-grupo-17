@@ -2,8 +2,8 @@ import { GraphQLError } from 'graphql';
 import { z } from 'zod';
 
 import * as db from '../db';
-import type { Pedido } from '../tipos';
 import type { GraphQLContext } from './contexto';
+import type { EstadoPedido, Resolvers } from './generated';
 import type {
   ItemPedidoGraphQL,
   MesaGraphQL,
@@ -98,8 +98,9 @@ function convertirId(id: string): number | null {
   return Number.isSafeInteger(numero) ? numero : null;
 }
 
-function convertirEstado(estado: string): string {
-  return ESTADOS_GRAPHQL[estado as keyof typeof ESTADOS_GRAPHQL] ?? estado;
+function convertirEstado(estado: string): EstadoPedido {
+  const estadoGraphQL = ESTADOS_GRAPHQL[estado as keyof typeof ESTADOS_GRAPHQL];
+  return (estadoGraphQL ?? estado) as EstadoPedido;
 }
 
 export const pedidosResolvers = {
@@ -125,7 +126,7 @@ export const pedidosResolvers = {
 
     pedidos: async (
       _parent: unknown,
-      args: { mesaId?: number; estado?: string; limit?: number | null },
+      args: { mesaId?: number | null; estado?: string | null; limit?: number | null },
       contexto: GraphQLContext,
     ): Promise<PedidoGraphQL[]> => {
       exigirPersonal(contexto);
@@ -143,7 +144,7 @@ export const pedidosResolvers = {
       const condiciones: string[] = [];
       const parametros: (number | string)[] = [];
 
-      if (args.mesaId !== undefined) {
+      if (args.mesaId !== undefined && args.mesaId !== null) {
         parametros.push(args.mesaId);
         condiciones.push(`mesa_id = $${parametros.length}`);
       }
@@ -177,7 +178,7 @@ export const pedidosResolvers = {
       _parent: unknown,
       args: {
         input: {
-          mesaId?: number;
+          mesaId?: number | null;
           items: { productoId: string; cantidad: number }[];
         };
       },
@@ -368,32 +369,32 @@ export const pedidosResolvers = {
       return contexto.loaders.mesaPorId.load(pedido.mesa_id);
     },
 
-    estado: (pedido: Pedido): string => convertirEstado(pedido.estado),
+    estado: (pedido: PedidoGraphQL): EstadoPedido => convertirEstado(pedido.estado),
 
     items: (
-      pedido: Pedido,
+      pedido: PedidoGraphQL,
       _args: unknown,
       contexto: GraphQLContext,
     ): Promise<ItemPedidoGraphQL[]> => {
       return contexto.loaders.itemsPorPedido.load(pedido.id);
     },
 
-    total: (pedido: Pedido): number => Number(pedido.total),
+    total: (pedido: PedidoGraphQL): number => Number(pedido.total),
 
-    creadoEn: (pedido: Pedido): string => pedido.creado_en.toISOString(),
+    creadoEn: (pedido: PedidoGraphQL): string => pedido.creado_en.toISOString(),
   },
 
   Mesa: {
     pedidos: (
       mesa: MesaGraphQL,
-      args: { estado?: string },
+      args: { estado?: string | null },
       contexto: GraphQLContext,
     ): Promise<PedidoGraphQL[]> => {
       exigirPersonal(contexto);
 
       return contexto.loaders.pedidosPorMesa.load({
         mesaId: mesa.id,
-        estado: args.estado,
+        estado: args.estado ?? undefined,
       });
     },
   },
@@ -422,4 +423,7 @@ export const pedidosResolvers = {
       return Number(item.precio_unitario) * item.cantidad;
     },
   },
-};
+} satisfies Pick<
+  Resolvers,
+  'Query' | 'Mutation' | 'Pedido' | 'Mesa' | 'ItemPedido'
+>;

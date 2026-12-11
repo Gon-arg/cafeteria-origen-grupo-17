@@ -5,6 +5,7 @@ import { crearSesion, destruirSesion } from '../middleware/sesion';
 import * as usuarios from '../services/usuarios.service';
 import type { Rol, UsuarioSesion } from '../tipos';
 import type { GraphQLContext } from './contexto';
+import type { Resolvers } from './generated';
 import { crearLimitadorIntentos } from './limitador-login';
 
 const MENSAJE_LOGIN = 'Usuario o contraseña incorrectos.';
@@ -127,4 +128,4 @@ export const sesionResolvers = {
       return true;
     },
   },
-};
+} satisfies Pick<Resolvers, 'Query' | 'Mutation'>;
