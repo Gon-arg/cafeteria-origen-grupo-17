@@ -305,22 +305,18 @@ El detalle de cada una está en `SEGURIDAD-GRAPHQL.md`.
 
 ---
 
-## 6. Estado de las rutas REST
+## 6. Rutas REST
 
-GraphQL ya es la API principal del frontend. En esta etapa de la migración,
-`src/app.ts` todavía monta rutas REST heredadas para que puedan terminarse de
-migrar sus tests. La tarea 8 las retirará después de que esos tests estén
-migrados y mergeados.
+Toda la API vive en `POST /graphql`. Solo se conservan tres rutas REST:
 
-Hoy siguen montadas `/api/auth`, `/api/productos`, `/api/pedidos`,
-`/api/reportes`, `/api/comentarios`, `/api/admin` y `/api/_diagnostico`, además
-de salud y CSRF. La subida actual es `POST /api/admin/imagenes`.
+- `GET /api/salud`: healthcheck de Docker.
+- `GET /api/csrf-token`: entrega el token anti-CSRF (exige sesión).
+- `POST /api/admin/imagenes`: subida de imágenes del panel, con las validaciones
+  del TP4 (extensión, tamaño, tipo real por contenido y nombre aleatorio). Se
+  queda fuera de GraphQL porque subir archivos por ahí agrega riesgos.
 
-Al cerrar la tarea 8, el objetivo es conservar `GET /api/salud`,
-`GET /api/csrf-token` y la subida en `POST /api/admin/imagenes`. El cambio de
-ruta de subida está pendiente; no tomar esa lista objetivo como el estado
-implementado en esta rama. La comparación y las mediciones están en
-`REST-VS-GRAPHQL.md`.
+Cualquier otra ruta `/api/*` responde 404 (lo verifica `tests/graphql-sin-rest.test.ts`).
+La comparación y las mediciones están en `REST-VS-GRAPHQL.md`.
 
 ## 7. Estructura
 

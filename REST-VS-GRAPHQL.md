@@ -12,8 +12,8 @@ estén migrados y mergeados.
 | Healthcheck | `GET /api/salud` | Se conserva |
 | Token CSRF | `GET /api/csrf-token` | Se conserva como excepción deliberada |
 | Subida de imágenes | `POST /api/admin/imagenes` | `POST /api/admin/imagenes`; migración completada |
-| Auth, productos, pedidos, reportes, comentarios y admin | Prefijos REST todavía montados | Se eliminan cuando se migren y mergeen sus tests |
-| Diagnóstico | `/api/_diagnostico` todavía está montado con sesión y rol admin | Se elimina en la limpieza REST |
+| Auth, productos, pedidos, reportes, comentarios y admin | Prefijos REST eliminados | Eliminados: todo pasa por `/graphql` |
+| Diagnóstico | `/api/_diagnostico` eliminado | Eliminado: no existe ninguna ruta ni query de diagnóstico |
 
 Por eso, las capturas de REST de abajo reproducen las operaciones heredadas
 contra esas rutas del mismo servidor. No se hizo `checkout` de un commit antiguo.
