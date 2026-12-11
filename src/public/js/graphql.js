@@ -1,6 +1,6 @@
 /* =============================================================================
-   Cafetería Origen — cliente GraphQL del front
-   Único módulo que habla con /graphql. El resto del front usa consultar().
+   Cafetería Origen — cliente GraphQL y excepción REST para subir imágenes
+   Centraliza las llamadas del front a /graphql y a la ruta REST de imágenes.
    ============================================================================= */
 (function () {
   'use strict';
@@ -148,7 +148,122 @@
     });
   }
 
-  var cliente = { consultar: consultar };
+  var TAMANO_MAXIMO_IMAGEN = 2 * 1024 * 1024;
+
+  function convertirArchivoBase64(archivo) {
+    return new Promise(function (resolve, reject) {
+      if (typeof FileReader === 'undefined') {
+        reject(crearError('Este navegador no permite leer el archivo.', 'FILE_READER_NO_DISPONIBLE'));
+        return;
+      }
+
+      var lector = new FileReader();
+      lector.onload = function () {
+        if (typeof lector.result !== 'string') {
+          reject(crearError('No se pudo leer el archivo.', 'ARCHIVO_INVALIDO'));
+          return;
+        }
+
+        var separador = lector.result.indexOf(',');
+        if (separador < 0) {
+          reject(crearError('No se pudo leer el archivo.', 'ARCHIVO_INVALIDO'));
+          return;
+        }
+
+        resolve(lector.result.slice(separador + 1));
+      };
+      lector.onerror = function () {
+        reject(crearError('No se pudo leer el archivo.', 'ARCHIVO_INVALIDO'));
+      };
+      lector.readAsDataURL(archivo);
+    });
+  }
+
+  function enviarImagen(nombre, contenidoBase64, token) {
+    var cuerpo = { nombre: nombre, contenidoBase64: contenidoBase64 };
+    var cabeceras = { 'Content-Type': 'application/json' };
+
+    if (token) {
+      cuerpo._csrf = token;
+      cabeceras['X-CSRF-Token'] = token;
+    }
+
+    return fetch('/api/admin/imagenes', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: cabeceras,
+      body: JSON.stringify(cuerpo),
+    }).then(
+      function (res) {
+        return res.json().then(
+          function (json) { return { res: res, json: json }; },
+          function () {
+            throw crearError(
+              'El servidor devolvió una respuesta inválida. Probá de nuevo.',
+              'RESPUESTA_INVALIDA',
+              { status: res.status },
+            );
+          },
+        );
+      },
+      function () {
+        throw crearError(
+          'No se pudo conectar con el servidor. Revisá tu conexión.',
+          'NETWORK_ERROR',
+        );
+      },
+    );
+  }
+
+  function resolverSubida(resultado) {
+    var res = resultado.res;
+    var json = resultado.json || {};
+
+    if (!res.ok) {
+      throw crearError(
+        typeof json.error === 'string'
+          ? json.error
+          : 'El servidor respondió con un error (HTTP ' + res.status + ').',
+        'HTTP_' + res.status,
+        { status: res.status },
+      );
+    }
+
+    return json;
+  }
+
+  function esRechazoDeCsrfEnSubida(resultado) {
+    var json = resultado.json || {};
+    return resultado.res.status === 403 && json.error === 'Token CSRF inválido o ausente.';
+  }
+
+  function subirImagen(archivo) {
+    if (!archivo || typeof archivo.name !== 'string') {
+      return Promise.reject(crearError('Elegí una imagen para subir.', 'ARCHIVO_REQUERIDO'));
+    }
+
+    if (typeof archivo.size === 'number' && archivo.size === 0) {
+      return Promise.reject(crearError('El archivo está vacío.', 'ARCHIVO_INVALIDO'));
+    }
+
+    if (typeof archivo.size === 'number' && archivo.size > TAMANO_MAXIMO_IMAGEN) {
+      return Promise.reject(crearError('La imagen supera el tamaño máximo de 2 MB.', 'ARCHIVO_DEMASIADO_GRANDE'));
+    }
+
+    return convertirArchivoBase64(archivo).then(function (contenidoBase64) {
+      return enviarImagen(archivo.name, contenidoBase64, leerCookie('csrf-token')).then(function (resultado) {
+        if (!esRechazoDeCsrfEnSubida(resultado)) return resolverSubida(resultado);
+
+        // El servidor rechaza el token antes de guardar el archivo; ese 403 se puede reintentar.
+        return pedirToken().then(function (token) {
+          if (!token) return resolverSubida(resultado);
+          return enviarImagen(archivo.name, contenidoBase64, token).then(resolverSubida);
+        });
+      });
+    });
+  }
+
+  var cliente = { consultar: consultar, subirImagen: subirImagen };
 
   if (typeof window !== 'undefined') window.GraphQL = cliente;
   if (typeof module !== 'undefined' && module.exports) module.exports = cliente;

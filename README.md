@@ -328,6 +328,10 @@ Toda la API vive en `POST /graphql`. Solo se conservan tres rutas REST:
   del TP4 (extensión, tamaño, tipo real por contenido y nombre aleatorio). Se
   queda fuera de GraphQL porque subir archivos por ahí agrega riesgos.
 
+El panel permite subir imágenes y muestra la URL del archivo, pero no incluye un
+ABM de productos: no permite darlos de alta, editarlos, eliminarlos ni asociarles
+una imagen desde la interfaz.
+
 Cualquier otra ruta `/api/*` responde 404 (lo verifica `tests/graphql-sin-rest.test.ts`).
 La comparación y las mediciones están en `REST-VS-GRAPHQL.md`.
 

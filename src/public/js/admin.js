@@ -1,6 +1,6 @@
 /* =============================================================================
    Cafetería Origen — panel de administración sobre GraphQL
-   Solo habla con /graphql a través de window.GraphQL (js/graphql.js).
+   La subida de imágenes usa la excepción REST centralizada en graphql.js.
    ============================================================================= */
 (function () {
   'use strict';
@@ -296,6 +296,39 @@
   }
 
   /* ------------------------------------------------------ herramientas */
+  function enviarImagen(evento) {
+    evento.preventDefault();
+
+    var formulario = $('#form-subir-imagen');
+    var archivo = $('#archivo-imagen').files[0];
+    var boton = formulario.querySelector('button[type="submit"]');
+    var caja = $('#imagen-feedback');
+
+    if (!archivo) {
+      feedback(caja, 'Elegí una imagen para subir.', false);
+      return;
+    }
+
+    boton.disabled = true;
+    caja.className = 'form-feedback';
+    caja.textContent = 'Subiendo imagen…';
+
+    window.GraphQL.subirImagen(archivo).then(
+      function (resultado) {
+        var mensaje = resultado && typeof resultado.url === 'string'
+          ? 'Imagen subida. URL: ' + resultado.url
+          : 'Imagen subida.';
+        feedback(caja, mensaje, true);
+        formulario.reset();
+      },
+      function (e) {
+        feedback(caja, e.message, false);
+      },
+    ).then(function () {
+      boton.disabled = false;
+    });
+  }
+
   function enviarConexion(evento) {
     evento.preventDefault();
     var salida = $('#salida-conexion');
@@ -335,6 +368,7 @@
     $('#tabla-pedidos').addEventListener('change', alCambiarEstado);
     $('#tabla-usuarios').addEventListener('change', alCambiarRol);
     $('#btn-reporte').addEventListener('click', consultarReporte);
+    $('#form-subir-imagen').addEventListener('submit', enviarImagen);
     $('#form-conexion').addEventListener('submit', enviarConexion);
 
     // ¿Ya hay sesión?
