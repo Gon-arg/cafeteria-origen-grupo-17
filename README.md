@@ -314,7 +314,7 @@ migrados y mergeados.
 
 Hoy siguen montadas `/api/auth`, `/api/productos`, `/api/pedidos`,
 `/api/reportes`, `/api/comentarios`, `/api/admin` y `/api/_diagnostico`, además
-de salud y CSRF. La subida actual es `POST /api/admin/subir-archivo`.
+de salud y CSRF. La subida actual es `POST /api/admin/imagenes`.
 
 Al cerrar la tarea 8, el objetivo es conservar `GET /api/salud`,
 `GET /api/csrf-token` y la subida en `POST /api/admin/imagenes`. El cambio de

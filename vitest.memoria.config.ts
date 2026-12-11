@@ -10,6 +10,7 @@ export default defineConfig({
     include: ['tests/graphql-*.test.ts'],
     fsModuleCache: false,
     env: {
+      NODE_ENV: 'test',
       DB_EN_MEMORIA: '1',
       DB_USER: 'memoria',
       DB_PASSWORD: 'memoria',
