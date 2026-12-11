@@ -27,6 +27,8 @@ Una consulta GET directa a `/graphql` en producción tampoco expone nada: Apollo
 
 **Test:** `tests/graphql-seguridad-config.test.ts` (Falla 25).
 
+**En un proyecto real:** En un proyecto real no nos alcanzaría con apagar la introspección: eso solo esconde el esquema, no protege las operaciones. Lo importante es que cada operación sensible exija rol (lo hacemos), y que el valor de `NODE_ENV` quede definido y verificado en el despliegue, porque si se olvida en producción la protección desaparece sin avisar. Además publicaríamos solo las operaciones que usa el front (consultas persistidas), de modo que el servidor rechace cualquier otra aunque alguien conozca el esquema.
+
 ---
 
 ## Falla 26 — Abuso de alias
@@ -54,6 +56,8 @@ de ejecutar un solo resolver.
 
 **Test:** `tests/graphql-alias.test.ts` (CA-1 a CA-3).
 
+**En un proyecto real:** El contador de intentos de login vive en un `Map` en memoria del proceso. Con un solo contenedor funciona, pero en producción, con varias instancias, cada una contaría por separado y un reinicio borraría los bloqueos, así que lo guardaríamos en un almacén compartido (Redis, por ejemplo). También detrás de un proxy la IP tiene que venir bien configurada, y agregaríamos un aviso al dueño de la cuenta y un desafío (captcha) antes de bloquear. El máximo de 10 alias es un número que elegimos: en un proyecto real lo calibraríamos mirando cuántos alias usa de verdad el front.
+
 ---
 
 ## Falla 27 — Consultas profundas
@@ -78,6 +82,8 @@ anidamiento del documento (siguiendo fragmentos incluidos).
 
 **Test:** `tests/graphql-profundidad.test.ts` y `tests/graphql-profundidad-http.test.ts`.
 
+**En un proyecto real:** El máximo de 6 niveles lo fijamos mirando las pantallas que tenemos. En un proyecto real lo revisaríamos cada vez que se agrega una pantalla, y lo complementaríamos con un tiempo máximo de ejecución por consulta, porque la profundidad sola no frena una consulta lenta que sea poco profunda. El problema de fondo es que `Pedido.mesa` y `Mesa.pedidos` forman un ciclo en el esquema: también evaluaríamos si hace falta exponer los dos sentidos.
+
 ---
 
 ## Falla 28 — Consultas costosas
@@ -99,6 +105,8 @@ anidadas llega a ≈517.750 y queda rechazada.
 
 **Test:** `tests/graphql-costo.test.ts`.
 
+**En un proyecto real:** Los números de costo (50.000 de tope y 50 de `limit`) los calibramos a mano con la consulta de la cola de la barra. En un proyecto real los ajustaríamos con datos de uso reales y agregaríamos paginación con cursor, porque un `limit` máximo evita el abuso pero no permite recorrer un catálogo grande. También mediríamos el costo real en el servidor (tiempos y consultas a la base) y no solo la estimación, y avisaríamos por logs cuando una operación se acerca al tope.
+
 ---
 
 ## Falla 29 — Batching sin límite
@@ -117,8 +125,9 @@ HTTP 200 (con error en el body)
 **Cómo se corrigió:** `allowBatchedHttpRequests: false` en `opcionesSeguridadApollo` (en vez
 de permitir un máximo arbitrario, se deshabilita directamente).
 
-**Test:** cubierto dentro de `tests/graphql-seguridad-config.test.ts` / batería de
-`test:seguridad`.
+**Test:** `tests/graphql-batching.test.ts` y `tests/graphql-seguridad-config.test.ts` (Falla 29).
+
+**En un proyecto real:** Deshabilitar el batching fue lo más simple y es lo correcto mientras el front no lo necesite. Si en un proyecto real lo hiciera falta (por ejemplo, para una app móvil), lo volveríamos a habilitar con un máximo chico de operaciones por petición, y el límite de costo y de intentos tendría que contar cada operación del lote, no la petición entera. Si no, volveríamos a abrir lo mismo que cerramos con la falla 26.
 
 ---
 
@@ -140,12 +149,13 @@ sesión:
 sensible (`Mesa.pedidos`) exige sesión de personal aunque se llegue a él por la relación
 `Pedido.mesa`, no solo cuando se consulta `pedidos` como query raíz.
 
-**Cómo se corrigió:** el resolver de `Mesa.pedidos` llama a `exigirRol(ctx, 'barista', 'admin')`
-igual que la query raíz `pedidos`, en vez de confiar en que nadie llegue a ese campo por otro
+**Cómo se corrigió:** el resolver de `Mesa.pedidos` llama a `exigirPersonal(contexto)` (roles
+`admin`, `barista` y `mozo`), la misma función que usa la query raíz `pedidos`, en vez de confiar en que nadie llegue a ese campo por otro
 camino.
 
-**Test:** cubierto en los tests de resolvers de `Mesa`/`Pedido` dentro de
-`tests/graphql-panel.test.ts` y la batería de autorización por rol.
+**Test:** `tests/graphql-pedidos.test.ts`, CA-9 (anónimo) y CA-10 (cliente).
+
+**En un proyecto real:** Controlamos el rol en el resolver de `Mesa.pedidos`, que es el campo sensible que encontramos. El riesgo es que cada campo nuevo que se agregue al esquema dependa de que alguien se acuerde de agregar el control. En un proyecto real moveríamos esto a una directiva `@auth(rol: ...)` o a una capa de permisos central que se aplique a todo el esquema por defecto (denegar lo que no esté permitido), y haríamos un test que recorra el esquema y falle si hay un campo con datos privados sin regla.
 
 ---
 
@@ -167,6 +177,8 @@ sin ninguna sugerencia del tipo "¿Quisiste decir...?".
 
 **Test:** `tests/graphql-seguridad-config.test.ts` (Falla 25/31, batería `test:seguridad`).
 
+**En un proyecto real:** Con `hideSchemaDetailsFromClientErrors` los mensajes ya no sugieren nombres, pero es una defensa chica: si la introspección estuviera abierta, el esquema se descargaría igual. Por eso esta falla se corrige bien solo junto con la 25. En un proyecto real también revisaríamos que ningún otro mensaje de error (de validación, de la base o de librerías) nombre campos, tablas o rutas internas, y lo verificaríamos con un test sobre varios tipos de error.
+
 ---
 
 ## Falla 32 — Tamaño de petición sin límite
@@ -185,7 +197,9 @@ stack visible para el cliente). Peticiones por debajo de 100 KB se procesan norm
 que el límite general de `1mb` del resto de la app (la ruta de subida de imágenes, que sigue
 siendo REST, necesita el límite más laxo).
 
-**Test:** `tests/graphql-seguridad-http.test.ts` / batería de `test:seguridad`.
+**Test:** `tests/graphql-seguridad-config.test.ts` (Falla 32).
+
+**En un proyecto real:** El tope de 100 KB para `/graphql` es mucho más de lo que necesita cualquier operación de este front. En un proyecto real lo bajaríamos al tamaño real de nuestras consultas más grandes, y pondríamos un límite también a nivel del proxy o balanceador (por ejemplo, nginx), para que el cuerpo grande ni siquiera llegue a Node. Sumaríamos un límite de peticiones por IP en `/graphql`, porque el tamaño del cuerpo no frena a quien manda muchas peticiones chicas.
 
 ---
 
