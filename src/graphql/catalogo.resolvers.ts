@@ -1,13 +1,14 @@
 import * as catalogo from '../services/catalogo.service';
 import { NOTAS_ORIGEN } from '../catalogo';
 import type { ProductoConPrecio, Variedad } from '../tipos';
+import type { Resolvers } from './generated';
 import { normalizarLimit } from './limites';
 
 interface FiltroProductosGraphQL {
-  tipo?: string;
-  origen?: string;
-  texto?: string;
-  precioMax?: number;
+  tipo?: string | null;
+  origen?: string | null;
+  texto?: string | null;
+  precioMax?: number | null;
 }
 
 export const catalogoResolvers = {
@@ -20,21 +21,22 @@ export const catalogoResolvers = {
   Query: {
     productos: async (
       _parent: unknown,
-      args: { filtro?: FiltroProductosGraphQL; limit?: number | null },
+      args: { filtro?: FiltroProductosGraphQL | null; limit?: number | null },
     ): Promise<ProductoConPrecio[]> => {
       const filtro = args.filtro ?? {};
       const limit = normalizarLimit(args.limit);
 
       const productos = await catalogo.listar({
-        tipo: filtro.tipo,
-        variedad: filtro.origen,
-        q: filtro.texto,
+        tipo: filtro.tipo ?? undefined,
+        variedad: filtro.origen ?? undefined,
+        q: filtro.texto ?? undefined,
       });
 
+      const precioMax = filtro.precioMax ?? undefined;
       const filtrados =
-        filtro.precioMax === undefined
+        precioMax === undefined
           ? productos
-          : productos.filter((producto) => producto.precio <= filtro.precioMax!);
+          : productos.filter((producto) => producto.precio <= precioMax);
 
       return filtrados.slice(0, limit);
     },
@@ -65,4 +67,6 @@ export const catalogoResolvers = {
       };
     },
   },
+} satisfies Pick<Resolvers, 'Query' | 'Producto'> & {
+  TipoProducto: Record<'EXPRESO' | 'FILTRADO' | 'PASTELERIA', string>;
 };

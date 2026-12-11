@@ -4,15 +4,9 @@ import { z } from 'zod';
 import * as comentarios from '../services/comentarios.service';
 import type { Comentario, ErrorHttp } from '../tipos';
 import type { GraphQLContext } from './contexto';
+import type { Resolvers } from './generated';
+import type { ResenaGraphQL } from './modelos';
 import { exigirSesion } from './seguridad';
-
-export interface ResenaGraphQL {
-  id: string;
-  autor: string;
-  texto: string;
-  puntaje: number;
-  creadaEn: string;
-}
 
 export const esquemaResena = z.object({
   texto: z
@@ -89,4 +83,4 @@ export const resenasResolvers = {
       }
     },
   },
-};
+} satisfies Pick<Resolvers, 'Query' | 'Mutation'>;

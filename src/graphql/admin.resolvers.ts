@@ -6,14 +6,16 @@ import * as reportes from '../services/reportes.service';
 import * as usuarios from '../services/usuarios.service';
 import type { Rol } from '../tipos';
 import type { GraphQLContext } from './contexto';
+import { Rol as RolGraphQL } from './generated';
+import type { Resolvers } from './generated';
 import { exigirRol } from './seguridad';
 
 const ROLES_GRAPHQL = {
-  admin: 'ADMIN',
-  barista: 'BARISTA',
-  mozo: 'MOZO',
-  cliente: 'CLIENTE',
-} as const satisfies Record<Rol, string>;
+  admin: RolGraphQL.Admin,
+  barista: RolGraphQL.Barista,
+  mozo: RolGraphQL.Mozo,
+  cliente: RolGraphQL.Cliente,
+} as const satisfies Record<Rol, RolGraphQL>;
 
 const ROLES_DB: Record<'ADMIN' | 'BARISTA' | 'MOZO' | 'CLIENTE', Rol> = {
   ADMIN: 'admin',
@@ -25,7 +27,7 @@ const ROLES_DB: Record<'ADMIN' | 'BARISTA' | 'MOZO' | 'CLIENTE', Rol> = {
 export interface UsuarioAdminGraphQL {
   id: string;
   usuario: string;
-  rol: (typeof ROLES_GRAPHQL)[Rol];
+  rol: RolGraphQL;
 }
 
 export interface ReporteOrigenGraphQL {
@@ -170,4 +172,4 @@ export const adminResolvers = {
       return conexion.hacerPing(entrada.data);
     },
   },
-};
+} satisfies Pick<Resolvers, 'Query' | 'Mutation'>;

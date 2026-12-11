@@ -5,6 +5,8 @@ import { crearSesion, destruirSesion } from '../middleware/sesion';
 import * as usuarios from '../services/usuarios.service';
 import type { Rol, UsuarioSesion } from '../tipos';
 import type { GraphQLContext } from './contexto';
+import { Rol as RolGraphQL } from './generated';
+import type { Resolvers } from './generated';
 import { crearLimitadorIntentos } from './limitador-login';
 
 const MENSAJE_LOGIN = 'Usuario o contraseña incorrectos.';
@@ -25,16 +27,16 @@ function claveLogin(ip: string | undefined, usuario: string): string {
 }
 
 const ROLES_GRAPHQL = {
-  admin: 'ADMIN',
-  barista: 'BARISTA',
-  mozo: 'MOZO',
-  cliente: 'CLIENTE',
-} as const satisfies Record<Rol, string>;
+  admin: RolGraphQL.Admin,
+  barista: RolGraphQL.Barista,
+  mozo: RolGraphQL.Mozo,
+  cliente: RolGraphQL.Cliente,
+} as const satisfies Record<Rol, RolGraphQL>;
 
 export interface UsuarioGraphQL {
   id: string;
   usuario: string;
-  rol: (typeof ROLES_GRAPHQL)[Rol];
+  rol: RolGraphQL;
 }
 
 function aUsuarioGraphQL(usuario: UsuarioSesion): UsuarioGraphQL {
@@ -127,4 +129,4 @@ export const sesionResolvers = {
       return true;
     },
   },
-};
+} satisfies Pick<Resolvers, 'Query' | 'Mutation'>;

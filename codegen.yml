@@ -12,4 +12,4 @@ generates:
         Pedido: ./loaders#PedidoGraphQL
         Mesa: ./loaders#MesaGraphQL
         ItemPedido: ./loaders#ItemPedidoGraphQL
-        Resena: ../tipos#Comentario
+        Resena: ./modelos#ResenaGraphQL
