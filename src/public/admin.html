@@ -97,6 +97,17 @@
       <!-- ---------- HERRAMIENTAS ---------- -->
       <div class="tab-panel" data-panel="herramientas">
         <div class="card">
+          <h3>Subir imagen</h3>
+          <p class="muted small">JPG, PNG, GIF o WEBP. Tamaño máximo: 2 MB. Al terminar se muestra la URL del archivo.</p>
+          <form id="form-subir-imagen">
+            <label class="field">
+              <span>Archivo de imagen</span>
+              <input type="file" id="archivo-imagen" name="imagen" accept=".jpg,.jpeg,.png,.gif,.webp" required>
+            </label>
+            <button type="submit" class="btn btn-primary">Subir imagen</button>
+          </form>
+          <p class="form-feedback" id="imagen-feedback" aria-live="polite"></p>
+          <hr>
           <h3>Probar conexión con el proveedor</h3>
           <p class="muted small">Verifica si el servidor de origen responde. Útil
             cuando el proveedor cambia de servidor.</p>
