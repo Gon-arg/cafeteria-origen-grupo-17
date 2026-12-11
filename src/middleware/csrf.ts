@@ -76,13 +76,6 @@ export function protegerContraCsrf(
     return;
   }
 
-  // El login no tiene una sesión autenticada todavía.
-  // Se mantiene logout compatible con los tests funcionales existentes.
-  if (req.path === '/api/auth/login' || req.path === '/api/auth/logout') {
-    next();
-    return;
-  }
-
   // Verifica el origen antes de procesar la operación.
   if (!validarOrigen(req, res)) {
     return;

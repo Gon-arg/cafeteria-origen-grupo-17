@@ -10,7 +10,6 @@ import config from './config';
 import { rutaNoEncontrada, manejadorErrores } from './middleware/errores';
 import { obtenerSesion } from './middleware/sesion';
 import { obtenerTokenCsrf, protegerContraCsrf } from './middleware/csrf';
-import { requiereSesion, requiereRol } from './middleware/auth';
 
 import { adminResolvers } from './graphql/admin.resolvers';
 import { catalogoResolvers } from './graphql/catalogo.resolvers';
@@ -27,14 +26,7 @@ import {
 
 import { pluginCosto } from './graphql/costo';
 
-import authRoutes from './routes/auth.routes';
-import productosRoutes from './routes/productos.routes';
-import pedidosRoutes from './routes/pedidos.routes';
-import reportesRoutes from './routes/reportes.routes';
-import comentariosRoutes from './routes/comentarios.routes';
-import adminRoutes from './routes/admin.routes';
 import imagenesRoutes from './routes/imagenes.routes';
-import debugRoutes from './routes/debug.routes';
 
 const app = express();
 
@@ -187,17 +179,8 @@ app.use('/graphql', async (req, res, next) => {
   }
 });
 
-// Registro de rutas REST existentes.
-app.use('/api/auth', authRoutes);
-app.use('/api/productos', productosRoutes);
-app.use('/api/pedidos', pedidosRoutes);
-app.use('/api/reportes', reportesRoutes);
-app.use('/api/comentarios', comentariosRoutes);
-app.use('/api/admin', adminRoutes);
-
-// Diagnóstico: solo para administradores con sesión válida.
-app.use('/api/_diagnostico', requiereSesion, requiereRol('admin'), debugRoutes);
-
+// Toda la API vive en /graphql. Las únicas rutas REST son /api/salud,
+// /api/csrf-token y la subida de imágenes: cualquier otra /api/* no existe.
 app.use('/api', rutaNoEncontrada);
 
 app.use(manejadorErrores);
