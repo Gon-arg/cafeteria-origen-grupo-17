@@ -1,9 +1,8 @@
 # REST vs GraphQL: qué ganamos y qué perdimos
 
-Cafetería Origen está migrando de REST a GraphQL. El frontend usa principalmente
-`POST /graphql`. Las rutas REST heredadas aún están montadas mientras se
-terminan de migrar sus tests; la tarea 8 las quitará después de que los tests
-estén migrados y mergeados.
+Cafetería Origen migró de REST a GraphQL. El frontend habla solamente con
+`POST /graphql`, y las rutas REST heredadas ya fueron eliminadas. Solo quedan
+`GET /api/salud`, `GET /api/csrf-token` y la subida de imágenes del panel.
 
 ## Estado de las rutas
 
@@ -15,8 +14,9 @@ estén migrados y mergeados.
 | Auth, productos, pedidos, reportes, comentarios y admin | Prefijos REST eliminados | Eliminados: todo pasa por `/graphql` |
 | Diagnóstico | `/api/_diagnostico` eliminado | Eliminado: no existe ninguna ruta ni query de diagnóstico |
 
-Por eso, las capturas de REST de abajo reproducen las operaciones heredadas
-contra esas rutas del mismo servidor. No se hizo `checkout` de un commit antiguo.
+Las capturas de REST de abajo se tomaron cuando las rutas heredadas todavía
+estaban montadas en el mismo servidor, antes de eliminarlas. No se hizo
+`checkout` de un commit antiguo.
 
 ## Mediciones de red
 
@@ -103,9 +103,8 @@ mantiene dos protocolos y dos formas de manejar errores.
    para comparar una carga fría.
 2. Para GraphQL, recargar la portada y enviar un pedido desde el formulario.
    Anotar método, ruta, estado y bytes de respuesta.
-3. Mientras las rutas REST heredadas sigan montadas, repetir el GET de
-   `/api/productos`, el GET de `/api/comentarios` y el POST equivalente a
-   `/api/pedidos`. Contar solo esas filas Fetch/XHR.
+3. Las rutas REST ya no existen en `master`. Para repetir la parte REST hay que
+   usar un commit anterior a la limpieza (el merge del PR `chore/limpieza-rest`),
+   y repetir el GET de `/api/productos`, el GET de `/api/comentarios` y el POST
+   equivalente a `/api/pedidos`. Contar solo esas filas Fetch/XHR.
 4. Comparar las respuestas de cada solicitud; no sumar los assets de la página.
-   Si ya se aplicó la tarea 8, usar una rama anterior que conserve las rutas
-   REST para repetir esa parte.
