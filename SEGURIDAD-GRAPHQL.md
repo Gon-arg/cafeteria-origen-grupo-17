@@ -117,8 +117,7 @@ HTTP 200 (con error en el body)
 **Cómo se corrigió:** `allowBatchedHttpRequests: false` en `opcionesSeguridadApollo` (en vez
 de permitir un máximo arbitrario, se deshabilita directamente).
 
-**Test:** cubierto dentro de `tests/graphql-seguridad-config.test.ts` / batería de
-`test:seguridad`.
+**Test:** `tests/graphql-batching.test.ts` y `tests/graphql-seguridad-config.test.ts` (Falla 29).
 
 ---
 
@@ -140,12 +139,11 @@ sesión:
 sensible (`Mesa.pedidos`) exige sesión de personal aunque se llegue a él por la relación
 `Pedido.mesa`, no solo cuando se consulta `pedidos` como query raíz.
 
-**Cómo se corrigió:** el resolver de `Mesa.pedidos` llama a `exigirRol(ctx, 'barista', 'admin')`
-igual que la query raíz `pedidos`, en vez de confiar en que nadie llegue a ese campo por otro
+**Cómo se corrigió:** el resolver de `Mesa.pedidos` llama a `exigirPersonal(contexto)` (roles
+`admin`, `barista` y `mozo`), la misma función que usa la query raíz `pedidos`, en vez de confiar en que nadie llegue a ese campo por otro
 camino.
 
-**Test:** cubierto en los tests de resolvers de `Mesa`/`Pedido` dentro de
-`tests/graphql-panel.test.ts` y la batería de autorización por rol.
+**Test:** `tests/graphql-pedidos.test.ts`, CA-9 (anónimo) y CA-10 (cliente).
 
 ---
 
@@ -185,7 +183,7 @@ stack visible para el cliente). Peticiones por debajo de 100 KB se procesan norm
 que el límite general de `1mb` del resto de la app (la ruta de subida de imágenes, que sigue
 siendo REST, necesita el límite más laxo).
 
-**Test:** `tests/graphql-seguridad-http.test.ts` / batería de `test:seguridad`.
+**Test:** `tests/graphql-seguridad-config.test.ts` (Falla 32).
 
 ---
 
