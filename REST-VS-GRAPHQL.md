@@ -11,7 +11,7 @@ estén migrados y mergeados.
 |---|---|---|
 | Healthcheck | `GET /api/salud` | Se conserva |
 | Token CSRF | `GET /api/csrf-token` | Se conserva como excepción deliberada |
-| Subida de imágenes | `POST /api/admin/subir-archivo` | `POST /api/admin/imagenes`; mover la ruta está pendiente |
+| Subida de imágenes | `POST /api/admin/imagenes` | `POST /api/admin/imagenes`; migración completada |
 | Auth, productos, pedidos, reportes, comentarios y admin | Prefijos REST todavía montados | Se eliminan cuando se migren y mergeen sus tests |
 | Diagnóstico | `/api/_diagnostico` todavía está montado con sesión y rol admin | Se elimina en la limpieza REST |
 
@@ -70,9 +70,8 @@ resolver las relaciones de pedidos, productos y mesas.
 ## Subida de archivos
 
 La subida sigue siendo REST porque mandar archivos por GraphQL agregaría
-manejo `multipart`, límites y controles CSRF específicos. En el estado actual
-la ruta es `POST /api/admin/subir-archivo`; Ricardo tiene pendiente moverla a
-`POST /api/admin/imagenes` conservando las validaciones del TP4. Así el panel
+manejo `multipart`, límites y controles CSRF específicos. La ruta actual es `POST /api/admin/imagenes`, conservando las validaciones
+del TP4. Así el panel
 mantiene dos protocolos y dos formas de manejar errores.
 
 ## Lo que ganamos

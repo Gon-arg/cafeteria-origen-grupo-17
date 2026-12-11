@@ -1,10 +1,9 @@
 import { after } from 'node:test';
 
-// El runner integrado de Node no asigna NODE_ENV. Establecerlo antes de que
-// los tests importen app y helpers habilita resetearYSembrar de forma segura.
+// Establecer NODE_ENV antes de que los tests importen app y helpers.
 process.env.NODE_ENV = 'test';
 
-const { pool } = await import('../src/db');
 after(async () => {
+  const { pool } = await import('../src/db');
   await pool.end();
 });

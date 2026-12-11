@@ -33,6 +33,7 @@ import pedidosRoutes from './routes/pedidos.routes';
 import reportesRoutes from './routes/reportes.routes';
 import comentariosRoutes from './routes/comentarios.routes';
 import adminRoutes from './routes/admin.routes';
+import imagenesRoutes from './routes/imagenes.routes';
 import debugRoutes from './routes/debug.routes';
 
 const app = express();
@@ -118,6 +119,7 @@ app.use(
  * El resto de la aplicación conserva el límite de 1 MB.
  */
 app.use('/graphql', express.json({ limit: '100kb' }));
+app.use('/api/admin/imagenes', express.json({ limit: '3mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -173,6 +175,7 @@ app.get('/api/csrf-token', (req, res) => {
 
 // Protección de las peticiones que modifican información.
 app.use(protegerContraCsrf);
+app.use('/api/admin/imagenes', imagenesRoutes);
 
 // Endpoint GraphQL.
 app.use('/graphql', async (req, res, next) => {

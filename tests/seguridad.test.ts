@@ -79,7 +79,7 @@ describe('Seguridad GraphQL · Inyección SQL', () => {
     });
 
     assert.equal(codigoError(respuesta), 'BAD_USER_INPUT');
-    assert.equal(respuesta.body.data, undefined);
+    assert.equal(respuesta.body.data, null);
   });
 
   test('la aplicación no se conecta con un superusuario de PostgreSQL', async () => {
